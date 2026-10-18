@@ -133,16 +133,14 @@ TRSPOS = $0d00
 MAPON = $0c6f
 .if LOWRES
 WINDOW_ROWS = 15
-TRKARR = $0770
-TROW = 60
-UI_ROW_BYTES = TROW
-UI_SELECTED_ROW = UIBUF+$00f0
-UI_OLD_ROW = UIBUF+$012c
-LINEBUF_SIZE = 240
+TRKARR = $0740
+UI_ROW_BYTES = 52
+UI_SELECTED_ROW = UIBUF+$00d0
+UI_OLD_ROW = UIBUF+$0104
+LINEBUF_SIZE = 208
 .else
 WINDOW_ROWS = 14
 TRKARR = $06e0
-TROW = 52
 UI_ROW_BYTES = 22
 UI_SELECTED_ROW = UIBUF+$006e
 UI_OLD_ROW = UIBUF+$00a4
@@ -1508,7 +1506,7 @@ dp_end:
 dp_done:
     rts
 
-; Fill UIBUF: three bank rows, the state row, the selected and old track rows.
+; Fill UIBUF: four track-list rows (marker + 20 characters) and the state row.
 build_ui:
     rep #$30
     .al
@@ -1544,25 +1542,15 @@ ui_bank_copy:
     iny
     iny
 .if LOWRES
-    cpx #3*TROW
+    cpx #$009c
 .else
     cpx #$0058
 .endif
     bne ui_bank_copy
-    ; Selected track row: static_rows stride is TROW bytes.
+    ; Selected track row: static_rows stride is 52 bytes (13 * 4).
     lda CURSOR
     and #$00ff
     sta TMP
-.if LOWRES
-    asl a
-    asl a
-    asl a
-    asl a
-    sec
-    sbc TMP
-    asl a
-    asl a
-.else
     asl a
     asl a
     sta CNT
@@ -1576,7 +1564,6 @@ ui_bank_copy:
     adc TMP
     asl a
     asl a
-.endif
     clc
     adc #BLOB_STATIC
     tay
@@ -1588,22 +1575,12 @@ ui_selected_copy:
     inx
     iny
     iny
-    cpx #TROW
+    cpx #$0034
     bne ui_selected_copy
-    ; Old blink row: static_rows stride is TROW bytes.
+    ; Old blink row: static_rows stride is 52 bytes (13 * 4).
     lda BLINKROW
     and #$00ff
     sta TMP
-.if LOWRES
-    asl a
-    asl a
-    asl a
-    asl a
-    sec
-    sbc TMP
-    asl a
-    asl a
-.else
     asl a
     asl a
     sta CNT
@@ -1617,7 +1594,6 @@ ui_selected_copy:
     adc TMP
     asl a
     asl a
-.endif
     clc
     adc #BLOB_STATIC
     tay
@@ -1629,7 +1605,7 @@ ui_old_copy:
     inx
     iny
     iny
-    cpx #TROW
+    cpx #$0034
     bne ui_old_copy
 ui_state:
     ; Status slots: (PSTATE * 32 + PLAYTRK) * 32 bytes. NOT PLAYING is PSTATE 4 at 4096.
@@ -1667,8 +1643,8 @@ ui_status_base:
     adc #BLOB_STATE
     tay
 .if LOWRES
-    ldx #3*TROW
-    lda #TROW/2
+    ldx #$009c
+    lda #$001a
 .else
     ldx #$0058
     lda #$000b
@@ -1713,7 +1689,7 @@ split_done:
     adc #BLOB_TIMER_SEC_TENS
     tay
     lda [TP],y
-    sta UIBUF+180+44
+    sta UIBUF+156+44
     lda ONES
     and #$00ff
     asl a
@@ -1721,7 +1697,7 @@ split_done:
     adc #BLOB_TIMER_SEC_ONES
     tay
     lda [TP],y
-    sta UIBUF+180+46
+    sta UIBUF+156+46
     sep #$20
     .as
     lda MINS
@@ -1749,7 +1725,7 @@ lt_min_done:
     adc #BLOB_TIMER_MIN_TENS
     tay
     lda [TP],y
-    sta UIBUF+180+38
+    sta UIBUF+156+38
     lda ONES
     and #$00ff
     asl a
@@ -1757,7 +1733,7 @@ lt_min_done:
     adc #BLOB_TIMER_MIN_ONES
     tay
     lda [TP],y
-    sta UIBUF+180+40
+    sta UIBUF+156+40
 .else
     rep #$30
     .al
@@ -2040,7 +2016,7 @@ tr_go:
     .al
     lda #TITLE_VRAM_PLACEHOLDER
     sta $2116
-    lda #TROW
+    lda #52
     sta $4305
     sep #$20
     .as
@@ -2354,7 +2330,7 @@ ur_in:
     sta $4300
     lda #$18
     sta $4301
-    ldx #TROW
+    ldx #$0034
     stx $4305
     lda #$01
     sta $420b
@@ -2398,7 +2374,7 @@ ui_selected_dma:
     sta $2116
     sep #$20
     .as
-    ldx #TROW
+    ldx #$0034
     stx $4305
     lda #$01
     sta $420b
@@ -2575,7 +2551,7 @@ wu_go:
 wu_mul:
     lda WTMP
     clc
-    adc #TROW
+    adc #52
     sta WTMP
     dex
     bne wu_mul
@@ -2630,7 +2606,7 @@ wu_src:
     stx $4302
     lda WSRCBANK
     sta $4304
-    ldx #TROW
+    ldx #52
     stx $4305
     lda #$01
     sta $420b
@@ -2638,7 +2614,7 @@ wu_src:
     .al
     lda WTMP
     clc
-    adc #TROW
+    adc #52
     sta WTMP
     lda WDST
     clc

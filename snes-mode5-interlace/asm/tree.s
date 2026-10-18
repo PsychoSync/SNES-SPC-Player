@@ -61,7 +61,7 @@ tb_song:
 ; Frames per one-character scroll step.
 TRSC_PERIOD = 10
 
-; A = song record index -> X = index (16-bit), TBP = its 48-byte scroll entry. Returns .as.
+; A = song record index -> X = index (16-bit), TBP = its 64-byte scroll entry. Returns .as.
 tr_entry:
     rep #$30
     .al
@@ -73,15 +73,8 @@ tr_entry:
     asl a
     asl a
     asl a
-    sta TBP
-    txa
     asl a
     asl a
-    asl a
-    asl a
-    asl a
-    clc
-    adc TBP
     clc
     adc #M7_TREE_TITLES
     sta TBP
@@ -108,7 +101,7 @@ tr_scroll_ptr:
 ; A = song record index -> A = its loop length (0 = the title fits the window and never scrolls).
 tr_entry_len:
     jsr tr_entry
-    ldy #$002f
+    ldy #$003f
     lda [TBP],y
     rts
 
@@ -165,7 +158,7 @@ tst_next:
 tst_done:
     rts
 
-; Sprites for the 12 name tiles at TBP, starting at TRCX on row TRNY.
+; Sprites for the name tiles at TBP, starting at TRCX on row TRNY: 12 for a game, 16 for a song (TRCSONG).
 tb_name:
     sep #$20
     .as
@@ -183,7 +176,13 @@ tbn_loop:
     sta TRNX
     iny
     cpy #M7_NAME_CHARS
+    bne tbn_next
+    lda TRCSONG
+    beq tbn_done
+tbn_next:
+    cpy #M7_SONG_CHARS
     bne tbn_loop
+tbn_done:
     rts
 
 ; A = tile. Writes one OAM entry at TRNI (x = TRNX, y = TRNY, attr = TRNA).
@@ -375,7 +374,7 @@ trc_scroll:
     bra trc_name
 trc_plain:
     lda TRCJ
-    jsr tb_song
+    jsr tr_entry
 trc_name:
     jsr tb_name
     inc TRCR
