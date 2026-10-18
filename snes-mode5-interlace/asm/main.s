@@ -81,8 +81,10 @@ M7SCL = $007e
 M7SGN = $007f
 M7RES = $0080
 M7MAT = $0082
-WALLSEL = $008c
-WALLREQ = $008d
+PICREQ = $008d
+LOGO_POS = $0e00
+LOGO_TABLE = $0e40
+LOGOON = $0e80
 UIBUF = $0600
 LINEBUF = $0400
 MAPADR0 = MAPADR0_PLACEHOLDER
@@ -177,8 +179,8 @@ reset:
     stz MAPON
     lda #$00
     sta ST_PERSP
-    stz WALLSEL
-    stz WALLREQ
+    stz VMODE
+    stz PICREQ
 
     ; Clear all 64 KiB of VRAM.
     lda #$80
@@ -291,6 +293,8 @@ clear_vram:
     stz $2112
     stz $2112
 
+    jsr logo_init
+    jsr logo_arm
     stz PHASE
     stz TICK
     stz FRAME
@@ -365,11 +369,11 @@ main_loop:
     stz MAPREQ
     jsr do_map_toggle
 no_map_req:
-    lda WALLREQ
-    beq no_wall_req
-    stz WALLREQ
-    jsr do_wall_cycle
-no_wall_req:
+    lda PICREQ
+    beq no_pic_req
+    stz PICREQ
+    jsr do_pic_swap
+no_pic_req:
     wai
     lda MAPON
     beq no_map_frame
@@ -474,6 +478,7 @@ ev_not_map:
     sta NEEDUI
     sta WINDIRTY
     sta VPDIRTY
+    sta PICREQ
     rts
 .else
     lda VMODE
@@ -481,6 +486,7 @@ ev_not_map:
     sta VMODE
     lda #$01
     sta NEEDUI
+    sta PICREQ
     rts
 .endif
 ev_no_select:
@@ -494,7 +500,11 @@ ev_no_select:
 ev_main:
     lda TMP+1
     and #$10
+    bne ev_play_key
+    lda TMP
+    and #$80
     beq ev_no_start
+ev_play_key:
     lda CURSOR
     cmp PLAYHERE
     bne ev_play
@@ -523,7 +533,7 @@ ev_no_l:
     lda #$02
     sta CMD
 ev_no_r:
-    ; Y moves the bank cursor; A applies it. Empty banks are skipped by apply_bank.
+    ; Y moves the bank cursor; B applies it. A plays or pauses, the same as Start. Empty banks are skipped by apply_bank.
     lda TMP+1
     and #$40
     beq ev_no_y
@@ -562,7 +572,7 @@ ev_no_up:
 ev_down_store:
     sta CURSOR
 ev_no_down:
-    lda TMP
+    lda TMP+1
     and #$80
     beq ev_normal_ui
     jsr apply_bank
@@ -648,44 +658,147 @@ fx_hide:
     sta CMODE
     stz PALDIRTY
 fx_done:
+    jsr logo_arm
     lda #$0f
     sta $2100
     lda #$81
     sta $4200
     rts
 
-; Cycles the built-in wallpaper (X+Y) on the track list. Runs in the main loop under forced blank.
-do_wall_cycle:
+; Logo background (lowres main player): 14 bands of 16 lines, each with its own BG1 horizontal
+; scroll written by HDMA channel 4. LOGO_POS holds 8.8 fixed-point positions.
+logo_start:
+    .word $0000, $0100, $0200, $0300, $0400, $0500, $0600
+    .word $0700, $0800, $0900, $0a00, $0b00, $0c00, $0d00
+logo_speeds:
+    .word $0020, $0028, $0030, $0038, $0040, $0048, $0050
+    .word $0058, $0060, $0068, $0070, $0078, $0080, $0088
+
+; Fills the HDMA table: [$10 count][scroll lo][0] per band, then a $00 terminator. Caller is in .as/.xl.
+logo_init:
+    .as
+    .xl
+    ldx #$0000
+lgi_copy:
+    lda logo_start,x
+    sta LOGO_POS,x
+    inx
+    cpx #28
+    bne lgi_copy
+    ldx #$0000
+    ldy #$0000
+lgi_table:
+    lda #$10
+    sta LOGO_TABLE,y
+    lda LOGO_POS+1,x
+    sta LOGO_TABLE+1,y
+    lda #$00
+    sta LOGO_TABLE+2,y
+    inx
+    inx
+    iny
+    iny
+    iny
+    cpy #42
+    bne lgi_table
+    lda #$00
+    sta LOGO_TABLE+42
+    rts
+
+; Arms the logo HDMA (BG1 scroll, channel 4 plus window channel 1) for the lowres main player.
+; Otherwise it restores the normal window-only HDMA and clears the BG1 scroll.
+logo_arm:
+    .as
+    stz LOGOON
+    lda MAPON
+    bne la_done
+    lda VMODE
+    bne la_off
+    lda FXON
+    bne la_off
+.if LOWRES
+    lda #$02
+    sta $4340
+    lda #$0d
+    sta $4341
+    lda #<LOGO_TABLE
+    sta $4342
+    lda #>LOGO_TABLE
+    sta $4343
+    lda #$7e
+    sta $4344
+    lda #$12
+    sta $420c
+    lda #$01
+    sta LOGOON
+    rts
+.endif
+la_off:
+    lda #$02
+    sta $420c
+    stz $210d
+    stz $210d
+la_done:
+    rts
+
+; Runs in NMI, once per frame, before the scanline HDMA reads the table.
+logo_nmi:
+    lda LOGOON
+    beq ln_done
+    rep #$30
+    .al
+    .xl
+    ldx #$0000
+    ldy #$0000
+ln_loop:
+    lda LOGO_POS,x
+    clc
+    adc logo_speeds,x
+    sta LOGO_POS,x
+    sep #$20
+    .as
+    lda LOGO_POS+1,x
+    sta LOGO_TABLE+1,y
+    rep #$20
+    .al
+    inx
+    inx
+    iny
+    iny
+    iny
+    cpx #28
+    bne ln_loop
+    sep #$20
+    .as
+ln_done:
+    rts
+
+; Reloads the picture for the current view (logo on the track list, voice picture in the voice box).
+; Runs in the main loop under forced blank.
+do_pic_swap:
     sep #$20
     .as
     rep #$10
     .xl
-    lda VMODE
-    bne dwc_done
-    lda FXON
-    bne dwc_done
-    lda MAPON
-    bne dwc_done
-    lda WALLSEL
-    inc a
-    cmp #WALL_CHOICES
-    bcc dwc_store
-    lda #$00
-dwc_store:
-    sta WALLSEL
     lda #WALL_FIRST_BANK
     clc
-    adc WALLSEL
+    adc VMODE
     sta WALLBANK
+    lda FXON
+    ora MAPON
+    bne dps_arm
     stz $4200
     lda #$80
     sta $2100
     jsr show_wallpaper_vram
+    jsr logo_arm
     lda #$0f
     sta $2100
     lda #$81
     sta $4200
-dwc_done:
+    rts
+dps_arm:
+    jsr logo_arm
     rts
 
 ; Toggles the flying map (X+Start). Runs in the main loop under forced blank.
@@ -724,6 +837,7 @@ m7_enter:
     .as
     .xl
     stz MAPON
+    stz LOGOON
     ldx #$0000
     stx $2116
     ldx #$0000
@@ -874,6 +988,7 @@ m7_leave:
     jsr load_bank
     plx
     stx TP
+    jsr logo_arm
     lda #$01
     sta NEEDUI
     sta NEEDBUILD
@@ -1903,7 +2018,7 @@ load_bank:
     sta TRKCOUNT
     lda bank_blob,x
     sta TBLBANK
-    lda WALLSEL
+    lda VMODE
     clc
     adc #WALL_FIRST_BANK
     sta WALLBANK
@@ -2181,6 +2296,7 @@ timer_done:
     jsr map_nmi
     jmp ui_dma_done
 m7_nmi_off:
+    jsr logo_nmi
     ; CMODE 0: auto cycling, 1: frozen colors, 2: black and white.
     lda CMODE
     bne pal_check
@@ -2393,29 +2509,6 @@ joy_wait:
     sta JOYNEW
     lda $4218
     sta JOYPREV
-    ; X+Y cycles the built-in wallpaper (not in the map, where Y toggles the horizon).
-    sep #$20
-    .as
-    lda MAPON
-    rep #$20
-    .al
-    bne wall_key_done
-    lda JOYPREV
-    and #$0040
-    beq wall_key_done
-    lda JOYNEW
-    and #$4000
-    beq wall_key_done
-    lda JOYNEW
-    and #$bfff
-    sta JOYNEW
-    sep #$20
-    .as
-    lda #$01
-    sta WALLREQ
-    rep #$20
-    .al
-wall_key_done:
     ; X+Start toggles the large map; Start itself must not play/pause.
     lda JOYPREV
     and #$0040

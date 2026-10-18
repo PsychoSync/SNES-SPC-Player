@@ -23,6 +23,9 @@ PLAYER_ASSETS = PLAYER / "assets"
 ASSETS = ROOT / "assets"
 DEFAULT_WALLPAPER = ASSETS / "wallpaper.png"
 DEFAULT_WALLPAPER_224 = ASSETS / "wallpaper224.png"
+LOGO_PATH = ASSETS / "spc-logo.png"
+LOGO_WIDTH = 128
+LOGO_HEIGHT = 16
 FONT_SOURCE = PLAYER / "tools"
 FONT_CHARS = set(" %+-./0123456789:>ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
 
@@ -487,27 +490,19 @@ def make_wallpaper(screen: Screen, rows: list[list[int]], colors: list[int]) -> 
     return bytes(tiles), b"".join(entry.to_bytes(2, "little") for entry in entries)
 
 
-# Built-in patterns: (background, foreground, is_foreground(x, y)). The pattern repeats,
-# so each screen needs only a few distinct cells.
-PATTERN_NAMES = ("stripes", "lattice")
-PATTERNS = {
-    "stripes": (snes_color(32, 32, 64), snes_color(96, 48, 144), lambda x, y: (x + y) % 16 < 8),
-    "lattice": (snes_color(32, 32, 64), snes_color(160, 96, 208), lambda x, y: abs(x % 16 - 8) + abs(y % 16 - 8) < 5),
-}
-
-
-def encode_pattern(screen: Screen, name: str) -> tuple[bytes, bytes, list[int]]:
-    """Encode a built-in pattern as a wallpaper, like a picture."""
-    background, foreground, is_foreground = PATTERNS[name]
-    rows = [
-        [foreground if is_foreground(x, y) else background for x in range(screen.width)]
+def load_logo(screen: Screen, path: Path) -> tuple[list[list[int]], list[int]]:
+    """Load the 128x16 logo and tile it over the whole screen, reduced like a picture."""
+    width, height, rows = read_png(path)
+    if (width, height) != (LOGO_WIDTH, LOGO_HEIGHT):
+        raise ValueError(f"logo must be {LOGO_WIDTH}x{LOGO_HEIGHT} pixels, got {width}x{height}")
+    rows, _ = reduce_to_snes_colors(rows, 16)
+    tiled = [
+        [rows[y % LOGO_HEIGHT][x % LOGO_WIDTH] for x in range(screen.width)]
         for y in range(screen.height)
     ]
-    colors = [background, foreground]
-    tiles, wall_map = make_wallpaper(screen, rows, colors)
-    return tiles, wall_map, colors
-
-
+    tiled = limit_cells(screen, tiled)
+    counts = Counter(color for row in tiled for color in row)
+    return tiled, [color for color, _ in counts.most_common()]
 def make_cycle() -> bytes:
     """Four CGRAM colors per phase; stepping phases makes the rings travel."""
     data = bytearray()
@@ -1232,9 +1227,10 @@ WALL_BACKDROP_OFFSET = 0x9020  # backdrop color word, right after palette 2
 HIROM_SIZE = 0x400000
 EXHIROM_SIZE = 0x800000
 BG1_BANK = 0xC0  # bg1 tiles at offset 0 of this bank; the code shares the bank's upper half
-WALL_FIRST_BANK = 0xC1  # one built-in wallpaper per bank: picture, stripes, lattice
-BLOB_FIRST_BANK = 0xC4  # one data bank per playable bank
-FIRST_SONG_BANK = 0xC7  # songs start after the wallpaper and data banks
+WALL_FIRST_BANK = 0xC1  # picture banks: the SPC Player logo, then the voice-screen picture
+WALL_COUNT = 2
+BLOB_FIRST_BANK = 0xC3  # one data bank per playable bank
+FIRST_SONG_BANK = 0xC6  # songs start after the picture and data banks
 WALL_TILE_BYTES = MAX_CHARS * 32  # every character slot, 4bpp at 32 bytes each
 
 
@@ -1466,9 +1462,13 @@ SKY_MAP_OFF = 0x6000  # BG2 tilemap
 SKY_MODE_OFF = 0x6200  # $2105 HDMA table
 SKY_CHAR_BYTES = 128 * 32  # 128 tiles of 32 bytes (4bpp)
 SKY_MAP_BYTES = 32 * 8 * 2  # 32 columns by 8 rows, two bytes each
+# Horizon view only. A nearer first floor line tilts the floor more steeply. A zoom above 1 scales the
+# matrix up, so each screen pixel covers more map and more landscape is visible.
+PERSP_NEAR = 18
+PERSP_ZOOM = 1.25
 # Camera-to-horizon distance in map pixels. Forward scale is PERSP_K / (256 * depth) map pixels.
 PERSP_VIEW = 256
-PERSP_K = 256 * M7_NEAR * PERSP_VIEW
+PERSP_K = 256 * PERSP_NEAR * PERSP_VIEW
 M7_SKY_COLOUR = (0.35, 0.55, 0.92)
 M7_FONT_BYTES = 95 * 32
 M7_CLOUD = 0xF000  # 6 sprite tiles (24x16 cloud), 4bpp, after the font in OBJ VRAM
@@ -1578,9 +1578,9 @@ def make_persp_bank() -> bytes:
     A = cos*a, B = sin*d, C = -sin*a, D = cos*d, so C = A[h + 64] and B = D[h - 64] (a quarter turn is 64 steps).
     Table h sits at (h >> 7) * 64 KB + (h & 127) * PERSP_STRIDE within its A or D half."""
     bank = bytearray(PERSP_BANKS * 0x10000)
-    depth = [(y - M7_HORIZON) + M7_NEAR for y in range(M7_HORIZON, M7_LINES)]
-    lateral = [16384 / t for t in depth]
-    forward = [-PERSP_K / (t * t) for t in depth]
+    depth = [(y - M7_HORIZON) + PERSP_NEAR for y in range(M7_HORIZON, M7_LINES)]
+    lateral = [PERSP_ZOOM * 16384 / t for t in depth]
+    forward = [-PERSP_ZOOM * PERSP_K / (t * t) for t in depth]
     d_half = 2 * 0x10000
     for h in range(PERSP_HEADINGS):
         c = math.cos(2 * math.pi * h / PERSP_HEADINGS)
@@ -1897,8 +1897,7 @@ def main(argv: list[str] | None = None) -> int:
         "--manifest",
         type=Path,
         help="JSON with 'banks': three lists of SPC paths (bank 1 is playable), optional 'names' "
-        "(three bank names), 'wallpapers' (three PNG paths or null, one per bank) and 'wallpaper' "
-        "(PNG path for banks without their own)",
+        "(three bank names)",
     )
     parser.add_argument("--output", type=Path, default=BUILD / "mode5-interlace.sfc")
     parser.add_argument(
@@ -1909,16 +1908,11 @@ def main(argv: list[str] | None = None) -> int:
         "missing means no sky",
     )
     parser.add_argument(
-        "--wallpaper",
-        type=Path,
-        help=f"{SCREEN_WIDTH}x{SCREEN_HEIGHT} PNG with at most 16 colors (default: {DEFAULT_WALLPAPER.name})",
-    )
-    parser.add_argument(
         "--resolution",
         type=int,
         choices=(448, 224),
         default=448,
-        help="448: 512x448 hi-res (default). 224: 256x224 low-res, wallpapers are 256x224 PNGs",
+        help="448: 512x448 hi-res (default). 224: 256x224 low-res, the voice picture is a 256x224 PNG",
     )
     parser.add_argument(
         "--hirom",
@@ -1950,18 +1944,19 @@ def main(argv: list[str] | None = None) -> int:
 
     screen = LORES if args.resolution == 224 else HIRES
     lores = screen is LORES
-    default_wall = DEFAULT_WALLPAPER_224 if lores else DEFAULT_WALLPAPER
-    default_path = args.wallpaper or (Path(manifest["wallpaper"]) if manifest.get("wallpaper") else default_wall)
+    voice_path = DEFAULT_WALLPAPER_224 if lores else DEFAULT_WALLPAPER
 
-    def encode_picture(path: Path) -> tuple[bytes, bytes, list[int]]:
-        rows, colors = load_wallpaper(screen, path)
+    def encode_picture(rows: list[list[int]], colors: list[int]) -> tuple[bytes, bytes, list[int]]:
         tiles, wall_map = make_wallpaper(screen, rows, colors)
         return tiles, wall_map, colors
 
-    # Built-in wallpapers, one per wall bank, in the order X+Y cycles through them.
-    walls = [encode_picture(default_path)] + [encode_pattern(screen, name) for name in PATTERN_NAMES]
-    if len(walls) != BANKS:
-        raise ValueError("the ROM needs exactly one wallpaper per wall bank")
+    # Picture banks: the SPC Player logo (tiled over the screen, shown on the track list), then the voice-screen picture.
+    walls = [
+        encode_picture(*load_logo(screen, LOGO_PATH)),
+        encode_picture(*load_wallpaper(screen, voice_path)),
+    ]
+    if len(walls) != WALL_COUNT:
+        raise ValueError("the ROM needs exactly one picture per picture bank")
     palette_colors = walls[0][2]
 
     bg1_tiles, bg1_map = make_bg1(screen)
@@ -1973,10 +1968,10 @@ def main(argv: list[str] | None = None) -> int:
     scroll_bytes = [n for _, marquee in blobs for n in marquee["scroll_bytes"]]
 
     # Layout (file offsets via bank_offset): $C0 holds bg1 tiles at offset 0 and the code in its
-    # upper half. $C1-$C3 are the wallpaper banks, $C4-$C6 the bank data, songs start at $C7.
+    # upper half. $C1-$C2 are the picture banks (logo, voice screen), $C3-$C5 the bank data, songs start at $C6.
     # ExHiROM adds songs in $41-$7C, the second 4 MiB; the code then sits at $40:8000.
     code_base = bank_offset(0x40) + 0x8000 if exhirom else 0x8000
-    wall_banks = [WALL_FIRST_BANK + k for k in range(BANKS)]
+    wall_banks = [WALL_FIRST_BANK + k for k in range(WALL_COUNT)]
     blob_banks = [BLOB_FIRST_BANK + k for k in range(BANKS)]
     sky = load_sky(args.sky)
     map_data = load_map(sky)
@@ -2054,7 +2049,6 @@ def main(argv: list[str] | None = None) -> int:
         "bank_base:\n    .byte " + ", ".join(f"${v:02x}" for v in bank_base),
         "bank_blob:\n    .byte " + ", ".join(f"${v:02x}" for v in blob_banks),
         f"WALL_FIRST_BANK = ${WALL_FIRST_BANK:02x}",
-        f"WALL_CHOICES = {BANKS}",
         "track_banks:\n    .byte " + ", ".join(f"${bank:02x}" for bank in song_banks),
         "track_control_hooks:\n    .byte " + ", ".join("$01" if t["hooks"] else "$00" for t in slots),
         f"RIBBON_BYTES = {stride * 8}",

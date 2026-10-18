@@ -26,6 +26,7 @@ ST_AV = ST+22     ; turn rate, signed, 1/256 heading step per frame, multiple of
 ST_FR = ST+24     ; heading fraction (low byte); M7ANG is the high byte
 ST_ALTV = ST+26   ; altitude rate, signed, M7SCL units per frame
 ST_PERSP = ST+28  ; 1 while the horizon view (Y) is on, byte
+ST_STEP = ST+30   ; turn ease step for this frame, $0004 or $0010 with a shoulder held
 
 MPTR = $e0        ; 24-bit pointer to a cell byte
 BX = $e8          ; column 0..255
@@ -260,8 +261,8 @@ mcs_end:
     rts
 
 ; Turn rate target: D-pad Left/Right add -/+ $0028 each. Shoulders are inverted (L turns right, R turns left) and
-; much faster at $0100. The rate eases toward the target by $0004 per frame, so it settles to zero when released.
-; All rates are multiples of $0004, so easing never overshoots. Adds the rate to the 16-bit heading (M7ANG:ST_FR).
+; much faster at $0100. The rate eases toward the target by $0004 per frame, or $0010 while a shoulder is held.
+; The last step snaps to the target, so easing never overshoots. Adds the rate to the 16-bit heading (M7ANG:ST_FR).
 ; Exits .al .xl.
 map_turn:
     .al
@@ -300,19 +301,36 @@ mt_sr:
     sbc #$0100
     sta MTURN_T
 mt_target:
-    lda ST_AV
+    lda #$0004
+    sta ST_STEP
+    lda JOYPREV
+    and #$0030
+    beq mt_step_set
+    lda #$0010
+    sta ST_STEP
+mt_step_set:
+    lda MTURN_T
     sec
-    sbc MTURN_T
+    sbc ST_AV
     beq mt_move
-    bmi mt_up
-    lda ST_AV
-    sec
-    sbc #$0004
-    bra mt_store
-mt_up:
+    bmi mt_neg
+    cmp ST_STEP
+    bcc mt_snap
     lda ST_AV
     clc
-    adc #$0004
+    adc ST_STEP
+    bra mt_store
+mt_neg:
+    eor #$ffff
+    inc a
+    cmp ST_STEP
+    bcc mt_snap
+    lda ST_AV
+    sec
+    sbc ST_STEP
+    bra mt_store
+mt_snap:
+    lda MTURN_T
 mt_store:
     sta ST_AV
 mt_move:
