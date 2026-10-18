@@ -75,20 +75,12 @@ WSRC = $006b
 WDST = $006d
 WTMP = $006f
 WSRCBANK = $0071
-M7ON = $0073
-M7REQ = $0074
-M7SRC = $0075
-M7SWI = $0078
-M7SCRY = $0079
-M7TREQ = $007b
-M7MODE = $007c
+MAPREQ = $007b
 M7ANG = $007d
 M7SCL = $007e
 M7SGN = $007f
 M7RES = $0080
 M7MAT = $0082
-M7FLY = $008a  ; 1 = flying (tree hidden, NOW FLYING, Y toggles)
-M7HIDE = $008b ; 1 = tree hidden, sky and clouds shown (B toggles)
 WALLSEL = $008c
 WALLREQ = $008d
 UIBUF = $0600
@@ -138,12 +130,7 @@ TRSCT = $0c63
 TRSCI = $0c62
 TRSCW = $0c65
 TRSPOS = $0d00
-; Sky clouds: 4 x-positions (drift). Flying scroll step per frame (16-bit, signed).
-CLDBASE = $0c67
-M7FSTEP = $0c6b
 MAPON = $0c6f
-SKYX = $0c6d
-SKYY = $0c6e
 .if LOWRES
 WINDOW_ROWS = 15
 TRKARR = $0740
@@ -186,10 +173,10 @@ reset:
     stz $4200
     stz $420b
     stz $420c
-    stz M7ON
-    stz M7REQ
-    stz M7TREQ
-    stz M7MODE
+    stz MAPREQ
+    stz MAPON
+    lda #$00
+    sta ST_PERSP
     stz WALLSEL
     stz WALLREQ
 
@@ -373,16 +360,11 @@ init_trk:
     sta $2100
 
 main_loop:
-    lda M7REQ
-    beq no_m7_req
-    stz M7REQ
-    jsr do_m7_toggle
-no_m7_req:
-    lda M7TREQ
-    beq no_m7t
-    stz M7TREQ
-    jsr do_m7_transform
-no_m7t:
+    lda MAPREQ
+    beq no_map_req
+    stz MAPREQ
+    jsr do_map_toggle
+no_map_req:
     lda WALLREQ
     beq no_wall_req
     stz WALLREQ
@@ -393,31 +375,12 @@ no_wall_req:
     beq no_map_frame
     jsr map_frame
 no_map_frame:
-    lda M7MODE
-    beq m7_ev
-    stz EVENTS
-    stz EVENTS+1
-    jsr m7_tr_step
-    jmp main_loop
-m7_ev:
     jsr handle_events
     jsr check_expiry
-    lda M7ON
+    lda MAPON
     beq m7_idle
     stz SWAPREQ
-    jsr m7_fly_step
     jsr tr_scroll_tick
-    lda M7FLY
-    ora M7HIDE
-    beq m7_tree_build
-    jsr sky_build_oam
-    bra m7_tree_clean
-m7_tree_build:
-    lda TRDIRTY
-    beq m7_tree_clean
-    stz TRDIRTY
-    jsr tr_build_oam
-m7_tree_clean:
     lda CMD
     beq main_loop
     jsr do_command
@@ -496,10 +459,6 @@ ev_any:
     beq ev_not_map
     jmp map_events
 ev_not_map:
-    lda M7ON
-    beq ev_not_m7
-    jmp tree_events
-ev_not_m7:
     ; X + Select enters or leaves the voice box.
     lda TMP+1
     and #$20
@@ -705,9 +664,7 @@ do_wall_cycle:
     bne dwc_done
     lda FXON
     bne dwc_done
-    lda M7ON
-    bne dwc_done
-    lda M7MODE
+    lda MAPON
     bne dwc_done
     lda WALLSEL
     inc a
@@ -731,29 +688,38 @@ dwc_store:
 dwc_done:
     rts
 
-; Toggles the Mode 7 visualizer (X+Right). Runs in the main loop under forced blank.
-do_m7_toggle:
+; Toggles the flying map (X+Start). Runs in the main loop under forced blank.
+; Entering is blocked while the voice box or effects are up. map_enter restores the display itself.
+do_map_toggle:
+    sep #$20
+    .as
     rep #$10
     .xl
-    lda M7ON
-    eor #$01
-    sta M7ON
+    lda MAPON
+    beq dmt_enter
     stz $4200
     lda #$80
     sta $2100
-    lda M7ON
-    beq m7_off
-    jsr m7_enter
-    bra m7_toggle_done
-m7_off:
     jsr m7_leave
-m7_toggle_done:
     lda #$0f
     sta $2100
     lda #$81
     sta $4200
     rts
+dmt_enter:
+    lda VMODE
+    bne dmt_skip
+    lda FXON
+    bne dmt_skip
+    stz $4200
+    lda #$80
+    sta $2100
+    jsr m7_enter
+    jsr map_enter
+dmt_skip:
+    rts
 
+; Loads Mode 7 VRAM, palettes, the OBJ font and the horizon HDMA channels. map_enter runs after it.
 m7_enter:
     .as
     .xl
@@ -769,8 +735,6 @@ m7_enter:
     ldy #512
     lda #M7_BANK
     jsr dma_to_cgram
-    ldx #M7_CYC
-    stx M7SRC
     lda #$07
     sta $2105
     stz $2133
@@ -784,15 +748,6 @@ m7_enter:
     stz $210d
     stz $210e
     stz $210e
-    stz M7SCRY
-    stz M7SCRY+1
-    stz M7SWI
-    stz M7MODE
-    stz M7FLY
-    stz M7HIDE
-    lda #$01
-    sta M7FSTEP
-    stz M7FSTEP+1
     lda #$83
     sta $211f
     stz $211f
@@ -841,13 +796,6 @@ m7_enter:
     ldy #M7_FONT_BYTES
     lda #M7_BANK
     jsr dma_to_vram_bank
-    ; Cloud tiles follow the font (tile 95 = word $6000 + 95*16).
-    ldx #$65f0
-    stx $2116
-    ldx #M7_CLOUD
-    ldy #M7_CLOUD_BYTES
-    lda #M7_BANK
-    jsr dma_to_vram_bank
     lda #$00
     sta $4310
     lda #$2c
@@ -865,9 +813,6 @@ m7_leave:
     .as
     .xl
     stz MAPON
-    stz M7MODE
-    stz M7FLY
-    stz M7HIDE
     lda #$00
     sta ST_PERSP
     stz $2101
@@ -935,188 +880,6 @@ m7_leave:
     sta WINDIRTY
     sta VPDIRTY
     sta PALDIRTY
-    rts
-
-; Sway (horizontal, from a sine table) and roll (vertical, accumulating) scroll, once per frame.
-m7_vis_scroll:
-    .as
-    .xl
-    rep #$30
-    .al
-    .xl
-    lda M7SWI
-    and #$00ff
-    asl a
-    tax
-    lda m7_sway,x
-    sep #$20
-    .as
-    sta $210d
-    xba
-    sta $210d
-    rep #$20
-    .al
-    lda M7SCRY
-    clc
-    adc M7FSTEP
-    and #$03ff
-    sta M7SCRY
-    sep #$20
-    .as
-    sta $210e
-    xba
-    sta $210e
-    inc M7SWI
-    rts
-
-; Runs in the NMI while the visualizer is up: sway/roll, or the transform matrix, plus the colour cycle every four frames.
-m7_nmi_frame:
-    .as
-    .xl
-    jsr tr_oam_dma
-    lda MAPON
-    beq m7_nmi_mode
-    jmp map_nmi
-m7_nmi_mode:
-    lda M7MODE
-    beq m7_nmi_vis
-    jsr m7_tr_nmi
-    bra m7_nmi_cycle
-m7_nmi_vis:
-    jsr m7_vis_scroll
-m7_nmi_cycle:
-    lda MAPON
-    bne m7_nmi_done
-    lda FRAME
-    and #$03
-    bne m7_nmi_done
-    lda #$01
-    sta $2121
-    ldx M7SRC
-    ldy #28
-    lda #M7_BANK
-    jsr dma_to_cgram
-    rep #$20
-    .al
-    lda M7SRC
-    clc
-    adc #28
-    cmp #M7_CYC_END
-    bcc m7_src_ok
-    lda #M7_CYC
-m7_src_ok:
-    sta M7SRC
-    sep #$20
-    .as
-m7_nmi_done:
-    rts
-
-; Transform mode (X+Start). Enter/leave run from the main loop; the matrix is written from the NMI.
-; X+Start cycles main -> water visualizer -> transform -> main.
-do_m7_transform:
-    .as
-    .xl
-    stz M7FLY
-    stz M7HIDE
-    lda M7ON
-    bne dmt_on
-    lda VMODE
-    bne dmt_skip
-    lda FXON
-    bne dmt_skip
-    jmp do_m7_toggle
-dmt_on:
-    lda M7MODE
-    bne dmt_to_map
-    lda MAPON
-    bne dmt_to_main
-    jsr m7_tr_enter
-    rts
-dmt_to_map:
-    jsr m7_tr_leave
-    jsr map_enter
-    rts
-dmt_to_main:
-    jmp do_m7_toggle
-dmt_skip:
-    rts
-
-m7_tr_enter:
-    .as
-    .xl
-    stz $420c
-    lda #$11
-    sta $212c
-    lda #$80
-    sta $211f
-    stz $211f
-    lda #$70
-    sta $2120
-    stz $2120
-    stz $210d
-    stz $210d
-    stz $210e
-    stz $210e
-    stz M7SCRY
-    stz M7SCRY+1
-    stz M7ANG
-    lda #64
-    sta M7SCL
-    lda #$01
-    sta M7MODE
-    rts
-
-m7_tr_leave:
-    .as
-    .xl
-    stz M7MODE
-    lda #$3e
-    sta $420c
-    lda #$83
-    sta $211f
-    stz $211f
-    lda #$38
-    sta $2120
-    lda #$1f
-    sta $2120
-    rts
-
-; Main loop, transform mode: L/R rotate (2 per frame), Up zooms in, Down zooms out.
-m7_tr_step:
-    .as
-    .xl
-    lda JOYPREV
-    and #$20
-    beq m7_tr_noleft
-    lda M7ANG
-    sec
-    sbc #2
-    sta M7ANG
-m7_tr_noleft:
-    lda JOYPREV
-    and #$10
-    beq m7_tr_noright
-    lda M7ANG
-    clc
-    adc #2
-    sta M7ANG
-m7_tr_noright:
-    lda JOYPREV+1
-    and #$08
-    beq m7_tr_noup
-    lda M7SCL
-    cmp #17
-    bcc m7_tr_noup
-    dec M7SCL
-m7_tr_noup:
-    lda JOYPREV+1
-    and #$04
-    beq m7_tr_nodown
-    lda M7SCL
-    cmp #200
-    bcs m7_tr_nodown
-    inc M7SCL
-m7_tr_nodown:
     rts
 
 ; NMI: builds A=cos, B=sin, C=-sin, D=cos (8.8, scale 64 = 1.0) and writes $211B-$211E.
@@ -1231,9 +994,9 @@ m7_scale_done:
 
 apply_bank:
     .as
-    lda M7ON
+    lda MAPON
     beq ab_no_m7
-    jsr do_m7_toggle
+    jsr do_map_toggle
 ab_no_m7:
     lda BANKSEL
     cmp LOADED
@@ -1650,7 +1413,7 @@ ce_none:
 ; Next track in the bank; after the last track, the next bank that has songs (wrapping).
 advance_track:
     .as
-    lda M7ON
+    lda MAPON
     beq at_not_m7
     lda #$00
     jmp tr_step
@@ -2412,9 +2175,10 @@ timer_redraw:
     lda #$01
     sta NEEDUI
 timer_done:
-    lda M7ON
+    lda MAPON
     beq m7_nmi_off
-    jsr m7_nmi_frame
+    jsr tr_oam_dma
+    jsr map_nmi
     jmp ui_dma_done
 m7_nmi_off:
     ; CMODE 0: auto cycling, 1: frozen colors, 2: black and white.
@@ -2629,10 +2393,10 @@ joy_wait:
     sta JOYNEW
     lda $4218
     sta JOYPREV
-    ; X+Y cycles the built-in wallpaper (not in Mode 7, where Y toggles flying).
+    ; X+Y cycles the built-in wallpaper (not in the map, where Y toggles the horizon).
     sep #$20
     .as
-    lda M7ON
+    lda MAPON
     rep #$20
     .al
     bne wall_key_done
@@ -2652,7 +2416,7 @@ joy_wait:
     rep #$20
     .al
 wall_key_done:
-    ; X+Start toggles the Mode 7 transform mode; Start itself must not play/pause.
+    ; X+Start toggles the large map; Start itself must not play/pause.
     lda JOYPREV
     and #$0040
     beq joy_ev
@@ -2665,7 +2429,7 @@ wall_key_done:
     sep #$20
     .as
     lda #$01
-    sta M7TREQ
+    sta MAPREQ
     rep #$20
     .al
 joy_ev:
@@ -2675,22 +2439,6 @@ joy_ev:
     sep #$20
     .as
 joy_done:
-    lda JOYNEW+1
-    and #$01
-    beq m7_key_done
-    lda JOYPREV
-    and #$40
-    beq m7_key_done
-    lda M7ON
-    bne m7_key_req
-    lda VMODE
-    bne m7_key_done
-    lda FXON
-    bne m7_key_done
-m7_key_req:
-    lda #$01
-    sta M7REQ
-m7_key_done:
     lda VMODE
     bne color_done
     ; Left/right d-pad: colour controls (X held = toggle auto cycling).

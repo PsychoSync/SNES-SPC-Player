@@ -1259,18 +1259,43 @@ def song_pair_banks(exhirom: bool) -> list[int]:
     return pairs
 
 
+SKYLINE_COLOURS = ((0.10, 0.13, 0.26), (0.22, 0.30, 0.50), (0.98, 0.86, 0.46))  # tower, roof edge, lit window
+SKYLINE_HEIGHTS = (14, 22, 9, 30, 18, 25, 12, 20)  # tower heights in pixels; eight 16-pixel towers repeat every 128
+
+
+def _overlay_skyline(grid: list[list[int]], tower: int, edge: int, window: int) -> None:
+    """Draws original towers along the bottom of the sky: a dark body, a lit roof edge, and windows that are lit on
+    a fixed pattern so the skyline repeats cleanly across the 128-pixel tile period."""
+    height = len(grid)
+    for x in range(len(grid[0])):
+        slot = x // 16
+        top = height - SKYLINE_HEIGHTS[slot % len(SKYLINE_HEIGHTS)]
+        for y in range(top, height):
+            cell = tower
+            if y == top:
+                cell = edge
+            elif x % 16 in (3, 4, 11, 12) and (y - top) % 6 in (2, 3) and (slot + (y - top) // 6) % 2 == 0:
+                cell = window
+            grid[y][x] = cell
+
+
 def load_sky(path: Path) -> dict[str, bytes] | None:
-    """The horizon sky from the 128x112 picture: its bottom 64 rows as 4bpp BG2 tiles, a tilemap that repeats
-    the 16 tile columns across 32, and the colours for CGRAM 96-111. Returns None when there is no picture,
-    which leaves the sky transparent."""
+    """The horizon sky from the 128x112 picture: its bottom 64 rows with an overlaid skyline, as 4bpp BG2 tiles,
+    a tilemap that repeats the 16 tile columns across 32, and the colours for CGRAM 96-111. Returns None when there
+    is no picture, which leaves the sky transparent."""
     if not path.exists():
         return None
     width, height, rows = read_png(path)
     if (width, height) != (SKY_WIDTH, SKY_HEIGHT):
         raise ValueError(f"{path} is {width}x{height}, expected {SKY_WIDTH}x{SKY_HEIGHT}")
-    reduced, colours = reduce_to_snes_colors(rows[SKY_TOP_ROW:], SKY_COLOURS)
+    reduced, cloud_colours = reduce_to_snes_colors(rows[SKY_TOP_ROW:], SKY_COLOURS - len(SKYLINE_COLOURS))
+    grid = [list(row) for row in reduced]
+    tower, edge, window = (_rgb15(*c) for c in SKYLINE_COLOURS)
+    _overlay_skyline(grid, tower, edge, window)
+    colours = list(cloud_colours) + [tower, edge, window]
     if len(colours) > SKY_COLOURS:
         raise ValueError(f"{path} needs {len(colours)} colours; the sky has room for {SKY_COLOURS}")
+    reduced = grid
     index = {colour: i + 1 for i, colour in enumerate(colours)}
     tile_cols = SKY_WIDTH // 8
     chars = bytearray()

@@ -259,28 +259,47 @@ mcs_left:
 mcs_end:
     rts
 
-; Turn rate builds while L/D-pad Left or R/D-pad Right is held and decays to zero when neither
-; is held (or both). Adds the rate to the 16-bit heading (M7ANG:ST_FR). Exits .al .xl.
+; Turn rate target: D-pad Left/Right add -/+ $0028 each. Shoulders are inverted (L turns right, R turns left) and
+; much faster at $0100. The rate eases toward the target by $0004 per frame, so it settles to zero when released.
+; All rates are multiples of $0004, so easing never overshoots. Adds the rate to the 16-bit heading (M7ANG:ST_FR).
+; Exits .al .xl.
 map_turn:
     .al
     .xl
-    lda JOYPREV
-    and #$0220
-    beq mt_nl
-    lda JOYPREV
-    and #$0110
-    bne mt_decay
-    jsr mt_cap
-    eor #$ffff
-    inc a
-    bra mt_target
-mt_nl:
-    lda JOYPREV
-    and #$0110
-    beq mt_decay
-    jsr mt_cap
-mt_target:
+    lda #$0000
     sta MTURN_T
+    lda JOYPREV
+    and #$0200
+    beq mt_r
+    lda MTURN_T
+    sec
+    sbc #$0028
+    sta MTURN_T
+mt_r:
+    lda JOYPREV
+    and #$0100
+    beq mt_sl
+    lda MTURN_T
+    clc
+    adc #$0028
+    sta MTURN_T
+mt_sl:
+    lda JOYPREV
+    and #$0020
+    beq mt_sr
+    lda MTURN_T
+    clc
+    adc #$0100
+    sta MTURN_T
+mt_sr:
+    lda JOYPREV
+    and #$0010
+    beq mt_target
+    lda MTURN_T
+    sec
+    sbc #$0100
+    sta MTURN_T
+mt_target:
     lda ST_AV
     sec
     sbc MTURN_T
@@ -296,18 +315,6 @@ mt_up:
     adc #$0004
 mt_store:
     sta ST_AV
-    bra mt_move
-mt_decay:
-    lda ST_AV
-    beq mt_move
-    bmi mt_rise
-    sec
-    sbc #$0004
-    bra mt_store
-mt_rise:
-    clc
-    adc #$0004
-    bra mt_store
 mt_move:
     lda M7ANG
     and #$00ff
@@ -331,17 +338,6 @@ mt_move:
     .al
     rts
 
-; Rate cap for the turn, positive: $0050 with a shoulder button (L/R), $0028 on the D-pad alone, which
-; turns more gently while the strafe moves the ship sideways. Exits .al .xl.
-mt_cap:
-    lda JOYPREV
-    and #$0030
-    beq mt_cap_dpad
-    lda #$0050
-    rts
-mt_cap_dpad:
-    lda #$0028
-    rts
 
 ; Altitude rate builds with A (climb, zoom out) or X (descend, zoom in), decays when neither
 ; or both are held. M7SCL is the altitude: 64 = ground, 160 = highest. Exits .al .xl.
@@ -460,7 +456,7 @@ msv_out:
     rts
 
 ; Map buttons, called from handle_events with .as. Select leaves the map through
-; the X+Start cycle. Start pauses or resumes a playing track. X+Start never reaches
+; the X+Start toggle (MAPREQ). Start pauses or resumes a playing track. X+Start never reaches
 ; here: main.s strips Start from the event word while X is held.
 map_events:
     .as
@@ -468,7 +464,7 @@ map_events:
     and #$20
     beq me_y
     lda #$01
-    sta M7TREQ
+    sta MAPREQ
     rts
 me_y:
     lda TMP+1
