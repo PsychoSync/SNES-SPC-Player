@@ -1260,7 +1260,7 @@ def song_pair_banks(exhirom: bool) -> list[int]:
 
 
 def load_sky(path: Path) -> dict[str, bytes]:
-    """The horizon's BG2 picture: the bottom 64 rows of the sky tileset, as unique 4bpp tiles (up to 128).
+    """The horizon's BG2 picture: the top 64 rows of the sky tileset, as unique 4bpp tiles (up to 128).
 
     Transparent pixels are colour 0, so the backdrop shows through. The picture is 128 pixels wide and the tilemap
     repeats it twice across the 256-pixel map, so the sky can scroll sideways and wrap cleanly.
@@ -1268,7 +1268,7 @@ def load_sky(path: Path) -> dict[str, bytes]:
     width, height, rows = read_png(path, keep_alpha=True)
     if (width, height) != (SKY_WIDTH, SKY_HEIGHT):
         raise ValueError(f"{path} is {width}x{height}, expected {SKY_WIDTH}x{SKY_HEIGHT}")
-    picture = rows[SKY_TOP_ROW:]
+    picture = rows[SKY_TOP_ROW : SKY_TOP_ROW + SKY_VISIBLE_ROWS]
     if len(picture) != SKY_VISIBLE_ROWS:
         raise ValueError(f"{path} needs at least {SKY_TOP_ROW + SKY_VISIBLE_ROWS} rows")
     opaque = Counter(color for row in picture for color in row if color is not None)
@@ -1450,7 +1450,7 @@ SKY_FIRST_COLOUR = 96
 SKY_PATH = ASSETS / "sky.png"
 SKY_WIDTH = 128
 SKY_HEIGHT = 112
-SKY_TOP_ROW = 48  # the picture's bottom 64 rows sit in the sky, so its bottom row meets the horizon
+SKY_TOP_ROW = 0  # the picture's top 64 rows hold the cloud banks and skyline; the sky meets the floor at line 64
 SKY_VISIBLE_ROWS = 64
 # The horizon picture lives in the map's meta bank, after the palette, tiles and line tables (which end at $4E00).
 SKY_CHAR_OFF = 0x5000  # up to 128 tiles, 4bpp

@@ -772,6 +772,14 @@ persp_on:
     stz PSCR_POS+2
     stz PSCR_POS+4
     stz PSCR_POS+6
+    lda #$0020
+    sta PSCR_SPD
+    lda #$ffc0
+    sta PSCR_SPD+2
+    lda #$0060
+    sta PSCR_SPD+4
+    lda #$ff80
+    sta PSCR_SPD+6
     sep #$20
     .as
     jsr persp_nmi
@@ -834,10 +842,10 @@ persp_nmi:
 persp_nmi_done:
     rts
 
-; Horizon sky bands: each band slides sideways only while the heading changes, by its own amount per heading
-; step (the top band is slowest and farthest). A standing ship leaves the sky still. Writes the HDMA table for
-; BG2 HOFS and sets channel 6 up for it (tr_oam_dma uses channel 6 earlier in the NMI, so this runs after
-; that). Exits .as .xl.
+; Horizon sky bands: each band slides sideways while the heading changes, by its own amount per heading step, and
+; drifts at its own speed while Up or B moves the ship forward (the top band is slowest and farthest). A standing
+; ship leaves the sky still. Writes the HDMA table for BG2 HOFS and sets channel 6 up for it (tr_oam_dma uses
+; channel 6 earlier in the NMI, so this runs after that). Exits .as .xl.
 persp_scroll:
     .as
     .xl
@@ -869,6 +877,14 @@ pscr_band:
     clc
     adc PSCR_TMP
     sta PSCR_POS,x
+    lda JOYPREV
+    and #$8800
+    beq pscr_still
+    lda PSCR_POS,x
+    clc
+    adc PSCR_SPD,x
+    sta PSCR_POS,x
+pscr_still:
     asl PSCR_TMP
     inx
     inx
