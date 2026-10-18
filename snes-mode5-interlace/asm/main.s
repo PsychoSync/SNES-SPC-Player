@@ -248,18 +248,18 @@ clear_vram:
     sta $212c
     sta $212d
 .endif
-    ; The panel rectangle (window 1) is a color-math window: inside it, BG1 and the backdrop
-    ; are averaged with a light fixed color, so the tunnel shows through a pale panel.
-    ; BG2 holds only the dark text and is left out of the math so it stays solid.
+    ; The panel rectangle (window 1) clears BG1 and the backdrop to black, then adds the light fixed
+    ; color to them, so the tunnel and logo are fully covered by a solid pale panel. The dark text
+    ; layer is left out of the math so it stays readable.
     lda #$a0
     sta $2125
     stz $212b
     stz $2123
     stz $212e
     stz $212f
-    lda #$10
+    lda #$90
     sta $2130
-    lda #$61
+    lda #$21
     sta $2131
     lda #$38
     sta $2132
