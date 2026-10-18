@@ -1259,7 +1259,57 @@ def song_pair_banks(exhirom: bool) -> list[int]:
     return pairs
 
 
-def load_map() -> dict[str, bytes]:
+def load_sky(path: Path) -> dict[str, bytes] | None:
+    """The horizon sky from the 128x112 picture: its bottom 64 rows as 4bpp BG2 tiles, a tilemap that repeats
+    the 16 tile columns across 32, and the colours for CGRAM 96-111. Returns None when there is no picture,
+    which leaves the sky transparent."""
+    if not path.exists():
+        return None
+    width, height, rows = read_png(path)
+    if (width, height) != (SKY_WIDTH, SKY_HEIGHT):
+        raise ValueError(f"{path} is {width}x{height}, expected {SKY_WIDTH}x{SKY_HEIGHT}")
+    reduced, colours = reduce_to_snes_colors(rows[SKY_TOP_ROW:], SKY_COLOURS)
+    if len(colours) > SKY_COLOURS:
+        raise ValueError(f"{path} needs {len(colours)} colours; the sky has room for {SKY_COLOURS}")
+    index = {colour: i + 1 for i, colour in enumerate(colours)}
+    tile_cols = SKY_WIDTH // 8
+    chars = bytearray()
+    for tr in range(64 // 8):
+        for tc in range(tile_cols):
+            block = [[index[reduced[tr * 8 + y][tc * 8 + x]] for x in range(8)] for y in range(8)]
+            chars += encode_4bpp(block)
+    tilemap = bytearray()
+    for row in range(64 // 8):
+        for col in range(32):
+            tile = row * tile_cols + col % tile_cols
+            # Palette 6 sits in bits 10-12 of the tilemap word, so the high byte is $18 plus the tile's high bit.
+            tilemap += bytes((tile & 0xFF, 0x18 | (tile >> 8)))
+    palette = bytearray(32)
+    for i, colour in enumerate(colours):
+        palette[2 * (i + 1) : 2 * (i + 2)] = colour.to_bytes(2, "little")
+    return {"chars": bytes(chars), "tilemap": bytes(tilemap), "palette": bytes(palette)}
+
+
+def _give_sky_colours(palette: bytes, tiles: bytes, sky_palette: bytes) -> tuple[bytes, bytes]:
+    """Frees CGRAM 96-111 for the sky. Map pixels that used those colours move to the nearest map colour
+    outside them (1-95 or 112-127), then the sky's colours replace the palette entries."""
+    sky_end = SKY_FIRST_COLOUR + 16
+
+    def rgb(i: int) -> tuple[int, int, int]:
+        value = int.from_bytes(palette[2 * i : 2 * i + 2], "little")
+        return value & 31, (value >> 5) & 31, (value >> 10) & 31
+
+    keep = [i for i in range(1, 128) if not SKY_FIRST_COLOUR <= i < sky_end]
+    table = list(range(256))
+    for i in range(SKY_FIRST_COLOUR, sky_end):
+        target = rgb(i)
+        table[i] = min(keep, key=lambda k: sum((a - b) ** 2 for a, b in zip(rgb(k), target)))
+    merged = bytearray(palette)
+    merged[2 * SKY_FIRST_COLOUR : 2 * sky_end] = sky_palette
+    return bytes(merged), tiles.translate(bytes(table))
+
+
+def load_map(sky: dict[str, bytes] | None) -> dict[str, bytes]:
     """Map data from tools/build_world.py, checked against the sizes the SNES side expects."""
     sizes = {
         "palette.bin": 512,
@@ -1274,6 +1324,8 @@ def load_map() -> dict[str, bytes]:
         data[name] = path.read_bytes()
         if len(data[name]) != size:
             raise ValueError(f"{path} is {len(data[name])} bytes, expected {size}")
+    if sky is not None:
+        data["palette.bin"], data["tiles.bin"] = _give_sky_colours(data["palette.bin"], data["tiles.bin"], sky["palette"])
     return data
 
 
@@ -1303,7 +1355,9 @@ def pack_map_lines(lines: list[bytes], first_bank: int) -> tuple[list[bytearray]
     return banks, addresses
 
 
-def make_map_banks(data: dict[str, bytes], first_bank: int) -> tuple[list[bytes], int, int]:
+def make_map_banks(
+    data: dict[str, bytes], first_bank: int, sky: dict[str, bytes] | None
+) -> tuple[list[bytes], int, int]:
     """Meta bank (palette, tiles, two line tables), then the RLE stream banks. Returns the banks in order
     and the CPU addresses of the column and row tables."""
     cells = data["cells.bin"]
@@ -1317,6 +1371,11 @@ def make_map_banks(data: dict[str, bytes], first_bank: int) -> tuple[list[bytes]
         table = MAP_META_TABLE_COL if index < GRID else MAP_META_TABLE_ROW
         position = table + 3 * (index % GRID)
         meta[position : position + 3] = address.to_bytes(3, "little")
+    if sky is not None:
+        meta[SKY_CHAR_OFF : SKY_CHAR_OFF + len(sky["chars"])] = sky["chars"]
+        meta[SKY_MAP_OFF : SKY_MAP_OFF + len(sky["tilemap"])] = sky["tilemap"]
+    mode = _sky_mode()
+    meta[SKY_MODE_OFF : SKY_MODE_OFF + len(mode)] = mode
     banks = [bytes(meta)] + [bytes(stream).ljust(0x10000, b"\0") for stream in streams]
     return banks, (first_bank << 16) | MAP_META_TABLE_COL, (first_bank << 16) | MAP_META_TABLE_ROW
 
@@ -1363,6 +1422,28 @@ M7_HORIZON = 64
 M7_NEAR = 24
 M7_HUES = 14
 M7_TABLE_BYTES = 3 * M7_LINES + 1
+# Perspective banks: 256 headings (one full turn of M7ANG). Each heading has an A table (the cos*lateral
+# column) and a D table (cos*forward row), 512 bytes apart. A table is 484 bytes: 64 sky lines held at zero,
+# one entry per floor line, then the terminator. Four 64 KB banks hold them: the A tables (headings 0-127,
+# then 128-255) and the D tables in the same order.
+PERSP_HEADINGS = 256
+PERSP_STRIDE = 512
+PERSP_BANKS = 4
+DEFAULT_SKY = ASSETS / "sky.png"
+SKY_WIDTH = 128
+SKY_HEIGHT = 112
+SKY_TOP_ROW = 48  # the bottom 64 rows, the part nearest the horizon
+SKY_COLOURS = 15  # BG2 palette 6 (CGRAM 96-111) minus its transparent colour 0
+SKY_FIRST_COLOUR = 96
+# The horizon sky lives in the map's meta bank, after the palette, tiles and line tables (which end at $4E00).
+SKY_CHAR_OFF = 0x5000  # 128 tiles, 4 KB
+SKY_MAP_OFF = 0x6000  # BG2 tilemap
+SKY_MODE_OFF = 0x6200  # $2105 HDMA table
+SKY_CHAR_BYTES = 128 * 32  # 128 tiles of 32 bytes (4bpp)
+SKY_MAP_BYTES = 32 * 8 * 2  # 32 columns by 8 rows, two bytes each
+# Camera-to-horizon distance in map pixels. Forward scale is PERSP_K / (256 * depth) map pixels.
+PERSP_VIEW = 256
+PERSP_K = 256 * M7_NEAR * PERSP_VIEW
 M7_SKY_COLOUR = (0.35, 0.55, 0.92)
 M7_FONT_BYTES = 95 * 32
 M7_CLOUD = 0xF000  # 6 sprite tiles (24x16 cloud), 4bpp, after the font in OBJ VRAM
@@ -1375,7 +1456,16 @@ M7_TITLE_CHARS = 32
 M7_TITLE_GAP = 4
 M7_GAME_MAX = (M7_TREE_SONGS - M7_TREE_GAMES) // 16
 M7_SONG_MAX = (M7_TREE_TITLES - M7_TREE_SONGS) // 16  # song records stop where the title table starts
-M7_SPRITE_COLOURS = [(1.0, 1.0, 1.0), (0.45, 1.0, 1.0), (1.0, 0.9, 0.25), (0.45, 1.0, 0.45), (0.93, 0.96, 1.0)]
+# Palettes 5 and 6 colour the horizon's song list: navy for songs, crimson for the playing song.
+M7_SPRITE_COLOURS = [
+    (1.0, 1.0, 1.0),
+    (0.45, 1.0, 1.0),
+    (1.0, 0.9, 0.25),
+    (0.45, 1.0, 0.45),
+    (0.93, 0.96, 1.0),
+    (0.02, 0.05, 0.22),
+    (0.6, 0.0, 0.12),
+]
 
 
 def _rgb15(r: float, g: float, b: float) -> int:
@@ -1421,18 +1511,60 @@ def _m7_hdma(words: list[int]) -> bytes:
 
 
 def _m7_sky() -> bytes:
-    """Mode 0 HDMA table for $212C: sky lines use sprites only (BG1 hidden), floor lines add BG1.
+    """Mode 0 HDMA table for $212C: sky lines use BG2 (the sky picture) and sprites, floor lines add BG1.
     Non-repeat entries (count, value) hold each value for count lines."""
     sky_lines = M7_HORIZON
     floor_lines = M7_LINES - sky_lines
     out = bytearray()
-    out += bytes([sky_lines, 0x10])
+    out += bytes([sky_lines, 0x12])
     while floor_lines > 0:
         count = min(127, floor_lines)
         out += bytes([count, 0x11])
         floor_lines -= count
     out.append(0x00)
     return bytes(out)
+
+
+def _sky_mode() -> bytes:
+    """Mode table for $2105 (channel 7): the sky lines run Mode 1 so BG2 shows, the floor lines run Mode 7."""
+    out = bytearray([M7_HORIZON, 0x01])
+    floor_lines = M7_LINES - M7_HORIZON
+    while floor_lines > 0:
+        count = min(127, floor_lines)
+        out += bytes([count, 0x07])
+        floor_lines -= count
+    out.append(0x00)
+    return bytes(out)
+
+
+def _persp_table(values: list[float]) -> bytes:
+    """Mode 2 HDMA table for one matrix register: 64 sky lines held at zero, then one entry per floor line."""
+    out = bytearray([0x40, 0x00, 0x00])
+    for value in values:
+        out.append(0x01)
+        out += (round(value) & 0xFFFF).to_bytes(2, "little")
+    out.append(0x00)
+    return bytes(out)
+
+
+def make_persp_bank() -> bytes:
+    """A and D tables for every heading h (a full turn is PERSP_HEADINGS steps). The matrix for a heading is
+    A = cos*a, B = sin*d, C = -sin*a, D = cos*d, so C = A[h + 64] and B = D[h - 64] (a quarter turn is 64 steps).
+    Table h sits at (h >> 7) * 64 KB + (h & 127) * PERSP_STRIDE within its A or D half."""
+    bank = bytearray(PERSP_BANKS * 0x10000)
+    depth = [(y - M7_HORIZON) + M7_NEAR for y in range(M7_HORIZON, M7_LINES)]
+    lateral = [16384 / t for t in depth]
+    forward = [-PERSP_K / (t * t) for t in depth]
+    d_half = 2 * 0x10000
+    for h in range(PERSP_HEADINGS):
+        c = math.cos(2 * math.pi * h / PERSP_HEADINGS)
+        ta = _persp_table([c * a for a in lateral])
+        td = _persp_table([c * d for d in forward])
+        a_off = (h >> 7) * 0x10000 + (h & 127) * PERSP_STRIDE
+        d_off = d_half + a_off
+        bank[a_off : a_off + len(ta)] = ta
+        bank[d_off : d_off + len(td)] = td
+    return bytes(bank)
 
 
 def _tile_code(ch: str) -> int:
@@ -1586,7 +1718,7 @@ def _word_table(label: str, values: list[int]) -> list[str]:
     return lines
 
 
-def make_map_inc(map_banks: list[int], col_table: int, row_table: int) -> str:
+def make_map_inc(map_banks: list[int], col_table: int, row_table: int, persp_bank: int) -> str:
     """Bank numbers and offsets of the Mode 7 map data, as the SNES code addresses them."""
     return "\n".join(
         [
@@ -1596,6 +1728,14 @@ def make_map_inc(map_banks: list[int], col_table: int, row_table: int) -> str:
             f"MAP_TILE_BYTES = {255 * 64}",
             f"MAP_COL_TBL = ${col_table:06x}",
             f"MAP_ROW_TBL = ${row_table:06x}",
+            f"PERSP_BANK = ${persp_bank:02x}",
+            f"PERSP_TD_BANK = ${persp_bank + 2:02x}",
+            f"SKY_BANK = ${map_banks[0]:02x}",
+            f"SKY_CHAR_OFF = ${SKY_CHAR_OFF:04x}",
+            f"SKY_CHAR_BYTES = {SKY_CHAR_BYTES}",
+            f"SKY_MAP_BYTES = {SKY_MAP_BYTES}",
+            f"SKY_MAP_OFF = ${SKY_MAP_OFF:04x}",
+            f"SKY_MODE_OFF = ${SKY_MODE_OFF:04x}",
             "",
         ]
     )
@@ -1733,6 +1873,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--output", type=Path, default=BUILD / "mode5-interlace.sfc")
     parser.add_argument(
+        "--sky",
+        type=Path,
+        default=DEFAULT_SKY,
+        help=f"{SKY_WIDTH}x{SKY_HEIGHT} PNG for the horizon sky, at most 15 colours (default: {DEFAULT_SKY.name}); "
+        "missing means no sky",
+    )
+    parser.add_argument(
         "--wallpaper",
         type=Path,
         help=f"{SCREEN_WIDTH}x{SCREEN_HEIGHT} PNG with at most 16 colors (default: {DEFAULT_WALLPAPER.name})",
@@ -1802,18 +1949,23 @@ def main(argv: list[str] | None = None) -> int:
     code_base = bank_offset(0x40) + 0x8000 if exhirom else 0x8000
     wall_banks = [WALL_FIRST_BANK + k for k in range(BANKS)]
     blob_banks = [BLOB_FIRST_BANK + k for k in range(BANKS)]
-    map_data = load_map()
-    map_layout, map_col_table, map_row_table = make_map_banks(map_data, map_first_bank(exhirom))
+    sky = load_sky(args.sky)
+    map_data = load_map(sky)
+    map_layout, map_col_table, map_row_table = make_map_banks(map_data, map_first_bank(exhirom), sky)
     map_banks = [map_first_bank(exhirom) + k for k in range(len(map_layout))]
     last_map_bank = map_banks[-1]
     if last_map_bank > (0x7D if exhirom else 0xFE):
         raise ValueError(f"map needs {len(map_banks)} banks and runs past bank ${last_map_bank:02x}")
+    persp_bank = last_map_bank + 1
+    if persp_bank + PERSP_BANKS - 1 > (0x7D if exhirom else 0xFE):
+        raise ValueError(f"perspective banks ${persp_bank:02x} run past the ROM's last bank")
     song_banks = pairs[: len(slots)]
     end = max(
         [bank_offset(BG1_BANK) + 0x10000]
         + [bank_offset(bank) + 0x10000 for bank in wall_banks + blob_banks]
         + [bank_offset(M7_BANK) + 0x10000]
         + [bank_offset(bank) + 0x10000 for bank in map_banks]
+        + [bank_offset(persp_bank) + PERSP_BANKS * 0x10000]
         + [bank_offset(bank) + 0x20000 for bank in song_banks]
     )
     if exhirom:
@@ -1889,7 +2041,7 @@ def main(argv: list[str] | None = None) -> int:
     (BUILD / "tracks.inc").write_text("\n".join(tracks_inc) + "\n")
     (BUILD / "spc_engine.s").write_text(make_engine())
     (BUILD / "m7.inc").write_text(make_m7_inc())
-    (BUILD / "map.inc").write_text(make_map_inc(map_banks, map_col_table, map_row_table))
+    (BUILD / "map.inc").write_text(make_map_inc(map_banks, map_col_table, map_row_table, persp_bank))
     (BUILD / "m7_tables.inc").write_text(make_m7_tables_inc())
     for name, data in (
         ("palette", make_palette(palette_colors)),
@@ -1958,6 +2110,8 @@ def main(argv: list[str] | None = None) -> int:
     for bank, data in zip(map_banks, map_layout):
         start = bank_offset(bank)
         rom[start : start + 0x10000] = data
+    start = bank_offset(persp_bank)
+    rom[start : start + PERSP_BANKS * 0x10000] = make_persp_bank()
     rom[checksum_offset : checksum_offset + 4] = b"\0\0\0\0"
     checksum = (sum(rom) + 0x01FE) & 0xFFFF
     rom[checksum_offset : checksum_offset + 2] = (checksum ^ 0xFFFF).to_bytes(2, "little")

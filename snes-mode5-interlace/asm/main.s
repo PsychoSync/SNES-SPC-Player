@@ -868,8 +868,12 @@ m7_leave:
     stz M7MODE
     stz M7FLY
     stz M7HIDE
+    lda #$00
+    sta ST_PERSP
     stz $2101
     stz $420c
+    stz $210f
+    stz $210f
     ; Channel 1 (window table) was idle during Mode 7; reset its table pointer before re-enabling mid-frame.
     lda #$04
     sta $4310
@@ -900,6 +904,15 @@ m7_leave:
     lda #$03
     sta $212c
     sta $212d
+.endif
+.if LOWRES
+    stz $2108
+    stz $210b
+.else
+    lda #$6a
+    sta $2108
+    lda #$40
+    sta $210b
 .endif
     lda #$10
     sta $2130

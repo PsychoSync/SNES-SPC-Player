@@ -25,6 +25,7 @@ ST_KRA = ST+20    ; that row's VRAM word address
 ST_AV = ST+22     ; turn rate, signed, 1/256 heading step per frame, multiple of 4
 ST_FR = ST+24     ; heading fraction (low byte); M7ANG is the high byte
 ST_ALTV = ST+26   ; altitude rate, signed, M7SCL units per frame
+ST_PERSP = ST+28  ; 1 while the horizon view (Y) is on, byte
 
 MPTR = $e0        ; 24-bit pointer to a cell byte
 BX = $e8          ; column 0..255
@@ -34,6 +35,9 @@ MIDX = $f6        ; column counter in map_enter
 MTMP = $f8        ; scratch word
 MTMP2 = $fa       ; camera scratch word
 MSTEP = $fc       ; camera step: 1, or 3 with Y held
+; Used only by map_turn. The NMI never touches these, so a turn in progress cannot be corrupted.
+MTURN_T = $fe     ; target turn rate
+MTURN_H = $ff     ; heading word while it is updated
 
 ; Expands the RLE line at MPTR (24-bit; pairs of run length and cell id) into LINEBUF_L: 512 cells.
 ; Exits .al .xl.
@@ -168,21 +172,18 @@ map_dma_cells:
     sta $420b
     rts
 
-; Flying camera. L/R turn and A/X climb or descend, both with inertia. Up/B forward, Down back,
-; Y triples the step. The step follows the heading from the sine table. Wraps at 4096. Exits .al .xl.
+; Flying camera. L/R or D-pad Left/Right turn and A/X climb or descend, both with inertia.
+; Up/B forward, Down back. The step follows the heading from the sine table. Wraps at 4096.
+; Exits .al .xl.
 map_camera:
     .al
     .xl
     jsr map_turn
     jsr map_alt
 mcam_step:
-    lda #$0001
-    sta MSTEP
-    lda JOYPREV
-    bit #$4000
-    beq mcam_dir
     lda #$0003
     sta MSTEP
+    jsr mcam_strafe
 mcam_dir:
     lda JOYPREV
     and #$8800
@@ -219,17 +220,84 @@ mcam_fwd:
 mcam_end:
     rts
 
-; Turn rate builds while L or R is held and decays to zero when neither is held (or both).
-; Adds the rate to the 16-bit heading (M7ANG:ST_FR). Exits .al .xl.
+; D-pad Left or Right (not both) slides the camera sideways, perpendicular to the heading: right is
+; (cos, -sin), left the reverse. Runs with the turn, so the ship steers and strafes at the same time.
+mcam_strafe:
+    lda JOYPREV
+    and #$0300
+    beq mcs_end
+    cmp #$0300
+    beq mcs_end
+    and #$0200
+    bne mcs_left
+    jsr mcam_cos
+    clc
+    adc ST_CX
+    and #$0fff
+    sta ST_CX
+    jsr mcam_sin
+    eor #$ffff
+    inc a
+    clc
+    adc ST_CY
+    and #$0fff
+    sta ST_CY
+    rts
+mcs_left:
+    jsr mcam_cos
+    eor #$ffff
+    inc a
+    clc
+    adc ST_CX
+    and #$0fff
+    sta ST_CX
+    jsr mcam_sin
+    clc
+    adc ST_CY
+    and #$0fff
+    sta ST_CY
+mcs_end:
+    rts
+
+; Turn rate builds while L/D-pad Left or R/D-pad Right is held and decays to zero when neither
+; is held (or both). Adds the rate to the 16-bit heading (M7ANG:ST_FR). Exits .al .xl.
 map_turn:
     .al
     .xl
     lda JOYPREV
-    and #$0030
-    cmp #$0020
-    beq mt_left
-    cmp #$0010
-    beq mt_right
+    and #$0220
+    beq mt_nl
+    lda JOYPREV
+    and #$0110
+    bne mt_decay
+    jsr mt_cap
+    eor #$ffff
+    inc a
+    bra mt_target
+mt_nl:
+    lda JOYPREV
+    and #$0110
+    beq mt_decay
+    jsr mt_cap
+mt_target:
+    sta MTURN_T
+    lda ST_AV
+    sec
+    sbc MTURN_T
+    beq mt_move
+    bmi mt_up
+    lda ST_AV
+    sec
+    sbc #$0004
+    bra mt_store
+mt_up:
+    lda ST_AV
+    clc
+    adc #$0004
+mt_store:
+    sta ST_AV
+    bra mt_move
+mt_decay:
     lda ST_AV
     beq mt_move
     bmi mt_rise
@@ -240,35 +308,20 @@ mt_rise:
     clc
     adc #$0004
     bra mt_store
-mt_left:
-    lda ST_AV
-    cmp #$ffb0
-    beq mt_move
-    sec
-    sbc #$0004
-    bra mt_store
-mt_right:
-    lda ST_AV
-    cmp #$0050
-    beq mt_move
-    clc
-    adc #$0004
-mt_store:
-    sta ST_AV
 mt_move:
     lda M7ANG
     and #$00ff
     xba
-    sta MTMP
+    sta MTURN_H
     lda ST_FR
     and #$00ff
-    ora MTMP
+    ora MTURN_H
     clc
     adc ST_AV
-    sta MTMP
+    sta MTURN_H
     and #$00ff
     sta ST_FR
-    lda MTMP
+    lda MTURN_H
     xba
     and #$00ff
     sep #$20
@@ -276,6 +329,18 @@ mt_move:
     sta M7ANG
     rep #$20
     .al
+    rts
+
+; Rate cap for the turn, positive: $0050 with a shoulder button (L/R), $0028 on the D-pad alone, which
+; turns more gently while the strafe moves the ship sideways. Exits .al .xl.
+mt_cap:
+    lda JOYPREV
+    and #$0030
+    beq mt_cap_dpad
+    lda #$0050
+    rts
+mt_cap_dpad:
+    lda #$0028
     rts
 
 ; Altitude rate builds with A (climb, zoom out) or X (descend, zoom in), decays when neither
@@ -401,9 +466,20 @@ map_events:
     .as
     lda TMP+1
     and #$20
-    beq me_start
+    beq me_y
     lda #$01
     sta M7TREQ
+    rts
+me_y:
+    lda TMP+1
+    and #$40
+    beq me_start
+    lda ST_PERSP
+    bne me_persp_off
+    jsr persp_on
+    rts
+me_persp_off:
+    jsr persp_off
     rts
 me_start:
     lda TMP+1
@@ -459,9 +535,18 @@ map_scroll:
     sta $210d
     rep #$20
     .al
+    lda ST_PERSP
+    and #$00ff
+    beq ms_flat_voff
+    lda ST_CY
+    sec
+    sbc #40
+    bra ms_voff
+ms_flat_voff:
     lda ST_CY
     sec
     sbc #112
+ms_voff:
     and #$1fff
     sta MTMP
     sep #$20
@@ -570,6 +655,10 @@ mf_end:
     .as
     rep #$10
     .xl
+    lda ST_PERSP
+    beq mf_ret
+    jsr map_menu_oam
+mf_ret:
     rts
 
 ; NMI: sends the pending column and row DMAs unless the main loop is building, then scrolls.
@@ -611,8 +700,165 @@ mn_row:
     ldx #ROWBUF_OFF
     jsr map_dma_cells
 mn_scroll:
+    lda ST_PERSP
+    bne mn_persp
     jsr m7_tr_nmi
+    bra mn_map
+mn_persp:
+    jsr persp_nmi
+mn_map:
     jsr map_scroll
+    rts
+
+; Horizon view (Y). Channel 1 drives $212C from the visualizer's sky table (64 sky lines, then floor),
+; and channels 2-5 drive A, B, C, D per scanline from PERSP_BANK. Exits .as .xl.
+persp_on:
+    .as
+    .xl
+    lda #$01
+    sta ST_PERSP
+    lda #$00
+    sta $4310
+    lda #$2c
+    sta $4311
+    ldx #M7_SKY
+    stx $4312
+    lda #M7_BANK
+    sta $4314
+    lda #$02
+    sta $4320
+    lda #$1b
+    sta $4321
+    lda #$02
+    sta $4330
+    lda #$1c
+    sta $4331
+    lda #$02
+    sta $4340
+    lda #$1d
+    sta $4341
+    lda #$02
+    sta $4350
+    lda #$1e
+    sta $4351
+    ; Channel 7 switches $2105 per scanline: Mode 1 for the sky band, Mode 7 for the floor.
+    stz $4370
+    lda #$05
+    sta $4371
+    ldx #SKY_MODE_OFF
+    stx $4372
+    lda #SKY_BANK
+    sta $4374
+    jsr persp_nmi
+    stz $2121
+    ldx #M7_PAL
+    ldy #2
+    lda #M7_BANK
+    jsr dma_to_cgram
+    lda #$be
+    sta $420c
+    rts
+
+; Leaves the horizon view: back to the flat map with BG1 only and no HDMA. Exits .as .xl.
+persp_off:
+    .as
+    .xl
+    lda #$00
+    sta ST_PERSP
+    stz $420c
+    lda #$07
+    sta $2105
+    lda #$01
+    sta $212c
+    stz $2121
+    ldx #MAP_PAL
+    ldy #2
+    lda #MAP_META_BANK
+    jsr dma_to_cgram
+    rts
+
+; NMI: points the four HDMA matrix tables at the current heading (M7ANG, 256 steps a turn). C uses heading+64
+; and B uses heading-64 (a quarter turn). Exits .as .xl.
+persp_nmi:
+    .as
+    .xl
+    lda ST_PERSP
+    beq persp_nmi_done
+    ; BG2 (the sky) scrolls with the heading so it turns with the floor.
+    lda M7ANG
+    sta $210f
+    stz $210f
+    lda M7ANG
+    ldx #$00
+    ldy #PERSP_BANK
+    jsr persp_set
+    lda M7ANG
+    sec
+    sbc #64
+    ldx #$10
+    ldy #PERSP_TD_BANK
+    jsr persp_set
+    lda M7ANG
+    clc
+    adc #64
+    ldx #$20
+    ldy #PERSP_BANK
+    jsr persp_set
+    lda M7ANG
+    ldx #$30
+    ldy #PERSP_TD_BANK
+    jsr persp_set
+persp_nmi_done:
+    rts
+
+; Points one HDMA channel (X = 0, $10, $20, $30 for channels 2-5) at table A (0..255), whose tables sit in
+; the bank in Y for headings 0-127 and in the next bank for 128-255. Each table is 512 bytes, so the address
+; is (A & 127) * 512 and the bank gets bit 7 of A from the carry of the shift. Exits .as .xl.
+persp_set:
+    .as
+    .xl
+    asl a
+    stz $4322,x
+    sta $4323,x
+    tya
+    adc #$00
+    sta $4324,x
+    rts
+
+; Horizon song list: the tree's song column and cursor, drawn in the sky band above the horizon.
+; Exits .as .xl.
+map_menu_oam:
+    sep #$20
+    .as
+    rep #$10
+    .xl
+    jsr tr_clear
+    stz TRNI
+    lda SN
+    beq mmo_done
+    lda #$01
+    sta TRCSONG
+    lda #120
+    sta TRCX
+    lda SF
+    sta TRCBASE
+    lda SN
+    sta TRCN
+    lda STOP
+    sta TRCTOP
+    jsr tr_col
+    lda SCUR
+    sec
+    sbc STOP
+    jsr tr_rowy
+    sta TRNY
+    lda #112
+    sta TRNX
+    lda #$34
+    sta TRNA
+    lda #30
+    jsr oam_put
+mmo_done:
     rts
 
 ; Enters the map: uploads the palette and tiles, builds the whole 128-column window with the display
@@ -627,6 +873,16 @@ map_enter:
     lda #$80
     sta $2100
     stz $420c
+    lda #$00
+    sta ST_PERSP
+    lda #$07
+    sta $2105
+    lda #$40
+    sta $2108
+    lda #$50
+    sta $210b
+    stz $210f
+    stz $210f
     lda #$01
     sta $212c
     lda #$80
@@ -703,6 +959,26 @@ map_enter:
     .as
     lda #$01
     sta $420b
+    ; Sky horizon: 128 4bpp tiles at word $5000 and the 32x8 BG2 tilemap at word $4000.
+    rep #$20
+    .al
+    lda #$5000
+    sta $2116
+    sep #$20
+    .as
+    lda #SKY_BANK
+    ldx #SKY_CHAR_OFF
+    jsr dma_to_vram_bank
+    rep #$20
+    .al
+    lda #$4000
+    sta $2116
+    sep #$20
+    .as
+    lda #SKY_BANK
+    ldx #SKY_MAP_OFF
+    ldy #SKY_MAP_BYTES
+    jsr dma_to_vram_bank
     rep #$30
     .al
     .xl

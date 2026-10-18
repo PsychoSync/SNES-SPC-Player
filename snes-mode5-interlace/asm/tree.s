@@ -391,6 +391,25 @@ tr_smove:
     sta TRDIRTY
     rts
 
+; Horizon view: song names use the navy sprite palette (5), and the playing song the crimson one (6),
+; so they read on the sky. Exits .as .xl.
+tr_attr:
+    lda ST_PERSP
+    beq tra_done
+    lda TRNA
+    cmp #$32
+    bne tra_playing
+    lda #$3a
+    sta TRNA
+    rts
+tra_playing:
+    cmp #$36
+    bne tra_done
+    lda #$3c
+    sta TRNA
+tra_done:
+    rts
+
 ; One column: TRCN entries from TRCTOP, TRCX on screen. Games when TRCSONG = 0, songs otherwise.
 tr_col:
     sep #$20
@@ -442,6 +461,7 @@ trc_song:
     lda #$36
     sta TRNA
 trc_scroll:
+    jsr tr_attr
     lda TRCJ
     cmp TRPJ
     bne trc_plain
