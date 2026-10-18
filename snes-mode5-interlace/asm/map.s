@@ -763,7 +763,7 @@ persp_on:
     stx $4372
     lda #SKY_BANK
     sta $4374
-    ; Horizon logo bands start at zero, and the heading baseline is the current heading.
+    ; Horizon Sky bands start at zero, and the heading baseline is the current heading.
     lda M7ANG
     sta PSCR_LAST
     rep #$20
@@ -788,7 +788,7 @@ persp_on:
     ldy #2
     lda #M7_BANK
     jsr dma_to_cgram
-    ; Channels 1-5 (matrices), 6 (horizon logo bands) and 7 (Mode 1/Mode 7 switch).
+    ; Channels 1-5 (matrices), 6 (horizon sky bands) and 7 (Mode 1/Mode 7 switch).
     lda #$fe
     sta $420c
     rts
@@ -842,7 +842,7 @@ persp_nmi:
 persp_nmi_done:
     rts
 
-; Horizon logo bands: each 16-line band slides sideways by its own amount for every heading step, so turning
+; Horizon sky bands: each 16-line band slides sideways by its own amount for every heading step, so turning
 ; moves the lines, and the top band is slowest and farthest. Writes the HDMA table for BG2 HOFS and sets
 ; channel 6 up for it (tr_oam_dma uses channel 6 earlier in the NMI, so this runs after that). Exits .as .xl.
 persp_scroll:
@@ -1064,7 +1064,7 @@ map_enter:
     .as
     lda #$01
     sta $420b
-    ; Horizon logo: 32 4bpp tiles at word $5000 and the 32x8 BG2 tilemap at word $4000.
+    ; Horizon sky: up to 128 4bpp tiles at word $5000 and the 32x8 BG2 tilemap at word $4000.
     rep #$20
     .al
     lda #$5000

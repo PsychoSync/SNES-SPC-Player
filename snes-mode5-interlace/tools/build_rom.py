@@ -227,10 +227,11 @@ def make_bg1(screen: Screen = HIRES) -> tuple[bytes, bytes]:
     return bytes(tiles), b"".join(entry.to_bytes(2, "little") for entry in entries)
 
 
-def read_png(path: Path) -> tuple[int, int, list[list[int]]]:
+def read_png(path: Path, keep_alpha: bool = False) -> tuple[int, int, list[list[int | None]]]:
     """Decode a non-interlaced 8-bit PNG (or palette PNG at 1/2/4/8 bits) to SNES colors.
 
-    Alpha is composited over white. Returns width, height and rows of 15-bit SNES colors.
+    Alpha is composited over white. With keep_alpha, fully transparent pixels are None instead.
+    Returns width, height and rows of 15-bit SNES colors.
     """
     data = path.read_bytes()
     if data[:8] != b"\x89PNG\r\n\x1a\n":
@@ -324,6 +325,9 @@ def read_png(path: Path) -> tuple[int, int, list[list[int]]]:
                 else:
                     red, green, blue = line[base], line[base + 1], line[base + 2]
                     alpha = line[base + 3] if color_type == 6 else 255
+            if keep_alpha and alpha == 0:
+                row.append(None)
+                continue
             red, green, blue = (
                 (c * alpha + 255 * (255 - alpha)) // 255 for c in (red, green, blue)
             )
@@ -1255,25 +1259,45 @@ def song_pair_banks(exhirom: bool) -> list[int]:
     return pairs
 
 
-def load_horizon_logo(path: Path) -> dict[str, bytes]:
-    """The horizon's BG2 picture is the 128x16 SPC Player logo: 32 unique 4bpp tiles (16 columns over two tile rows)
-    and the colours for CGRAM 96-111. A 16-line band is one tile row pair, and the tilemap repeats the logo twice
-    across the 256-pixel screen, so each band can scroll sideways and wrap cleanly."""
-    width, height, rows = read_png(path)
-    if (width, height) != (LOGO_WIDTH, LOGO_HEIGHT):
-        raise ValueError(f"{path} is {width}x{height}, expected {LOGO_WIDTH}x{LOGO_HEIGHT}")
-    reduced, colours = reduce_to_snes_colors(rows, SKY_COLOURS)
+def load_sky(path: Path) -> dict[str, bytes]:
+    """The horizon's BG2 picture: the bottom 64 rows of the sky tileset, as unique 4bpp tiles (up to 128).
+
+    Transparent pixels are colour 0, so the backdrop shows through. The picture is 128 pixels wide and the tilemap
+    repeats it twice across the 256-pixel map, so the sky can scroll sideways and wrap cleanly.
+    """
+    width, height, rows = read_png(path, keep_alpha=True)
+    if (width, height) != (SKY_WIDTH, SKY_HEIGHT):
+        raise ValueError(f"{path} is {width}x{height}, expected {SKY_WIDTH}x{SKY_HEIGHT}")
+    picture = rows[SKY_TOP_ROW:]
+    if len(picture) != SKY_VISIBLE_ROWS:
+        raise ValueError(f"{path} needs at least {SKY_TOP_ROW + SKY_VISIBLE_ROWS} rows")
+    opaque = Counter(color for row in picture for color in row if color is not None)
+    colours = [color for color, _ in opaque.most_common()]
+    if len(colours) > SKY_COLOURS:
+        raise ValueError(f"{path} has {len(colours)} opaque colours, the sky palette allows {SKY_COLOURS}")
     index = {colour: i + 1 for i, colour in enumerate(colours)}
-    tile_cols = LOGO_WIDTH // 8
+    tile_cols = width // 8
+    tile_ids: dict[tuple[tuple[int, ...], ...], int] = {}
     chars = bytearray()
-    for tr in range(LOGO_HEIGHT // 8):
+    grid = []
+    for tr in range(SKY_VISIBLE_ROWS // 8):
+        line = []
         for tc in range(tile_cols):
-            block = [[index[reduced[tr * 8 + y][tc * 8 + x]] for x in range(8)] for y in range(8)]
-            chars += encode_4bpp(block)
+            block = tuple(
+                tuple(index.get(picture[tr * 8 + y][tc * 8 + x], 0) for x in range(8)) for y in range(8)
+            )
+            if block not in tile_ids:
+                tile_ids[block] = len(tile_ids)
+                chars += encode_4bpp([list(r) for r in block])
+            line.append(tile_ids[block])
+        grid.append(line)
+    if len(tile_ids) > SKY_MAX_CHARS:
+        raise ValueError(f"{path} needs {len(tile_ids)} unique tiles, the sky allows {SKY_MAX_CHARS}")
+    chars += bytes(SKY_CHAR_BYTES - len(chars))
     tilemap = bytearray()
-    for row in range(64 // 8):
+    for row in range(SKY_VISIBLE_ROWS // 8):
         for col in range(32):
-            tile = (row % 2) * tile_cols + col % tile_cols
+            tile = grid[row][col % tile_cols]
             # Palette 6 sits in bits 10-12 of the tilemap word, so the high byte is $18 plus the tile's high bit.
             tilemap += bytes((tile & 0xFF, 0x18 | (tile >> 8)))
     palette = bytearray(32)
@@ -1423,9 +1447,15 @@ PERSP_STRIDE = 512
 PERSP_BANKS = 4
 SKY_COLOURS = 15  # BG2 palette 6 (CGRAM 96-111) minus its transparent colour 0
 SKY_FIRST_COLOUR = 96
+SKY_PATH = ASSETS / "sky.png"
+SKY_WIDTH = 128
+SKY_HEIGHT = 112
+SKY_TOP_ROW = 48  # the picture's bottom 64 rows sit in the sky, so its bottom row meets the horizon
+SKY_VISIBLE_ROWS = 64
 # The horizon picture lives in the map's meta bank, after the palette, tiles and line tables (which end at $4E00).
-SKY_CHAR_OFF = 0x5000  # the logo's 32 tiles, 4bpp
-SKY_CHAR_BYTES = 32 * 32  # 32 tiles of 32 bytes (4bpp)
+SKY_CHAR_OFF = 0x5000  # up to 128 tiles, 4bpp
+SKY_MAX_CHARS = 128
+SKY_CHAR_BYTES = SKY_MAX_CHARS * 32  # 128 tiles of 32 bytes (4bpp)
 SKY_MAP_OFF = 0x6000  # BG2 tilemap
 SKY_MODE_OFF = 0x6200  # $2105 HDMA table
 SKY_MAP_BYTES = 32 * 8 * 2  # 32 columns by 8 rows, two bytes each
@@ -1504,7 +1534,7 @@ def _m7_hdma(words: list[int]) -> bytes:
 
 
 def _m7_sky() -> bytes:
-    """Mode 0 HDMA table for $212C: sky lines use BG2 (the logo bands) and sprites, floor lines add BG1.
+    """Mode 0 HDMA table for $212C: sky lines use BG2 (the sky picture) and sprites, floor lines add BG1.
     Non-repeat entries (count, value) hold each value for count lines."""
     sky_lines = M7_HORIZON
     floor_lines = M7_LINES - sky_lines
@@ -1933,7 +1963,7 @@ def main(argv: list[str] | None = None) -> int:
     code_base = bank_offset(0x40) + 0x8000 if exhirom else 0x8000
     wall_banks = [WALL_FIRST_BANK + k for k in range(WALL_COUNT)]
     blob_banks = [BLOB_FIRST_BANK + k for k in range(BANKS)]
-    sky = load_horizon_logo(LOGO_PATH)
+    sky = load_sky(SKY_PATH)
     map_data = load_map(sky)
     map_layout, map_col_table, map_row_table = make_map_banks(map_data, map_first_bank(exhirom), sky)
     map_banks = [map_first_bank(exhirom) + k for k in range(len(map_layout))]
