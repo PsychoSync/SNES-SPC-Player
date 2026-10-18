@@ -945,8 +945,8 @@ def make_bg2(tracks: list[dict], stride: int, names: list[str]) -> tuple[bytes, 
 
 # Low-res (256x224) overlay: one 8x8 character per cell, so the map is 32 columns wide.
 # Boxes are (left, right, top, bottom) in cells, inclusive.
-LORES_STORY = (2, 29, 3, 20)  # track list: heading row, then track rows
-LORES_LOWER = (2, 29, 22, 27)  # state line and bank rows (or voice rows)
+LORES_STORY = (0, 31, 3, 20)  # track list: heading row, then track rows
+LORES_LOWER = (0, 31, 22, 27)  # state line and bank rows (or voice rows)
 LORES_HEADING_ROW = 4
 LORES_STATE_ROW = 23
 LORES_BANK_ROWS = (24, 25, 26)
@@ -954,18 +954,19 @@ LORES_VOICE_FIRST_ROW = 4  # voice page: 8 voice rows at the top of the box
 LORES_VOICE_BACK_ROW = 26  # bottom-left hint on the voice page
 LORES_TITLE_ROW = 24  # voice page: the playing track's scrolling line, in the empty row under the status row
 LORES_TRACK_FIRST_ROW = 5  # first map row of the scrolling track list (heading is row 4)
-LORES_TEXT_LEFT = 3
-LORES_TEXT_CHARS = 26
+LORES_TEXT_LEFT = 1
+LORES_TEXT_CHARS = 30  # cells per text row: track rows, scroll line, bank and state rows
+LORES_ROW_BYTES = LORES_TEXT_CHARS * 2
 LORES_SHADOW = 6  # half of the 512-line shadow offset
 LORES_OUTLINE = 2
 LORES_BANNER_SCALE = 2
 LORES_BANNER_TOP = 3
-# Characters 998..1023 are blank in the overlay. The scrolling line uses them at runtime.
-LORES_STATIC_CHARS = 998
+# Characters 994..1023 are blank in the overlay. The scrolling line uses them at runtime.
+LORES_STATIC_CHARS = 994
 LORES_DEDICATED_FIRST = LORES_STATIC_CHARS
 LORES_TIMER_COL = 19  # "MM:SS" starts here in the state line, so the ROM patches fixed cells
-LORES_BANK_STRIDE = 256  # bytes per bank cursor variant (3 rows of 52 used)
-LORES_STATUS_STRIDE = 64  # bytes per status entry (26 map words used)
+LORES_BANK_STRIDE = 256  # bytes per bank cursor variant (3 text rows used)
+LORES_STATUS_STRIDE = 64  # bytes per status entry (one text row used)
 LORES_MAP_ROWS = 32
 
 
@@ -1831,9 +1832,9 @@ def make_bank_blob(tracks: list[dict], stride: int, names: list[str]) -> tuple[b
 
 # Low-res bank data, laid out at LORES_BLOB_* offsets inside the same 64 KiB bank.
 LORES_BLOB = {
-    "chars": 0x0000,  # 1024 characters (998 used, the rest blank for the scrolling line)
+    "chars": 0x0000,  # 1024 characters (994 used, the rest blank for the scrolling line)
     "map": 0x4000,  # 32x32 map, 2048 bytes, padded to the 4096-byte DMA
-    "static": 0x5000,  # track rows, MAX_BANK_TRACKS x 52 bytes
+    "static": 0xE100,  # track rows, MAX_BANK_TRACKS x LORES_ROW_BYTES; above the ribbons
     "state": 0x5400,  # 5 x STATUS_SLOTS x LORES_STATUS_STRIDE bytes
     "screen": 0x7C00,  # bank rows, 3 x LORES_BANK_STRIDE bytes
     "vdigits": 0x7F00,  # voice numbers, 8 x 2 bytes
@@ -1846,7 +1847,7 @@ LORES_BLOB = {
 }
 LORES_BLOB_LIMITS = {
     "chars": (LORES_BLOB["map"] - LORES_BLOB["chars"], 1024 * 16),
-    "static": (LORES_BLOB["state"] - LORES_BLOB["static"], MAX_BANK_TRACKS * 52),
+    "static": (0x10000 - LORES_BLOB["static"], MAX_BANK_TRACKS * LORES_ROW_BYTES),
     "state": (LORES_BLOB["screen"] - LORES_BLOB["state"], 5 * STATUS_SLOTS * LORES_STATUS_STRIDE),
     "screen": (LORES_BLOB["vdigits"] - LORES_BLOB["screen"], 3 * LORES_BANK_STRIDE),
 }
@@ -1863,7 +1864,7 @@ def make_bank_blob_lores(tracks: list[dict], stride: int, names: list[str]) -> t
     parts = {
         "chars": (LORES_BLOB["chars"], chars),
         "map": (LORES_BLOB["map"], bg2_map),
-        "static": (LORES_BLOB["static"], marquee["static_rows"].ljust(MAX_BANK_TRACKS * 52, b"\0")),
+        "static": (LORES_BLOB["static"], marquee["static_rows"].ljust(MAX_BANK_TRACKS * LORES_ROW_BYTES, b"\0")),
         "state": (LORES_BLOB["state"], marquee["state_words"]),
         "screen": (LORES_BLOB["screen"], marquee["bank_screens"]),
         "vdigits": (LORES_BLOB["vdigits"], marquee["voice_digits"]),
@@ -1884,6 +1885,13 @@ def make_bank_blob_lores(tracks: list[dict], stride: int, names: list[str]) -> t
                 f"({offset + len(data)} bytes); shorten the longest track info text"
             )
         blob[offset : offset + len(data)] = data
+    spans = sorted((offset, offset + len(data), name) for name, (offset, data) in parts.items())
+    reach = (0, "")
+    for start, end, name in spans:
+        if start < reach[0]:
+            raise ValueError(f"low-res bank data '{name}' overlaps '{reach[1]}'")
+        if end > reach[0]:
+            reach = (end, name)
     return bytes(blob), marquee
 
 
