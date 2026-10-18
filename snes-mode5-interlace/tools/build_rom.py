@@ -1466,7 +1466,7 @@ PERSP_ZOOM = 1.25
 # Camera-to-horizon distance in map pixels. Forward scale is PERSP_K / (256 * depth) map pixels.
 PERSP_VIEW = 256
 PERSP_K = 256 * PERSP_NEAR * PERSP_VIEW
-M7_SKY_COLOUR = (0.35, 0.55, 0.92)
+M7_SKY_COLOUR = (0.72, 0.84, 0.96)
 M7_FONT_BYTES = 95 * 32
 M7_CLOUD = 0xF000  # 6 sprite tiles (24x16 cloud), 4bpp, after the font in OBJ VRAM
 M7_CLOUD_TILES = 6
