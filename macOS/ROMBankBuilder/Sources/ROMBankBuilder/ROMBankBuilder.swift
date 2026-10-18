@@ -39,22 +39,6 @@ struct Song: Identifiable {
     }
 }
 
-/// A wallpaper file and its decoded preview.
-struct Picture {
-    /// The scaled PNG that the generator reads.
-    let url: URL
-    /// The original file, kept so the picture can be scaled again when the resolution changes.
-    let source: URL
-    let image: NSImage
-
-    init?(url: URL, source: URL) {
-        guard let image = NSImage(contentsOf: url) else { return nil }
-        self.url = url
-        self.source = source
-        self.image = image
-    }
-}
-
 /// Colors taken from the purple and gray North American Super Nintendo.
 enum Skin {
     static let purple = Color(red: 0.42, green: 0.30, blue: 0.62)
@@ -102,15 +86,12 @@ final class BankStore: ObservableObject {
     /// Mode 1 at 256 × 224 is the default for compatibility with scalers and CRTs.
     /// Mode 5 at 512 × 448 (interlaced) is the high-resolution option.
     @Published var lowResolution = true
-    var wallpaperWidth: Int { lowResolution ? 256 : 512 }
-    var wallpaperHeight: Int { lowResolution ? 224 : 448 }
     /// The snes-mode5-interlace project that contains the ROM generator.
     let projectDirectory = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("ATV1sm/snes-mode5-interlace", isDirectory: true)
 
     @Published var banks: [[Song]] = [[], [], []]
     @Published var bankNames = ["BANK 1", "BANK 2", "BANK 3"]
-    @Published var backgrounds: [Picture?] = [nil, nil, nil]
     @Published var message = "Add SPC files to BANK 1, then Generate ROM."
     @Published var isBuilding = false
 
@@ -127,90 +108,13 @@ final class BankStore: ObservableObject {
         return trimmed.isEmpty ? "BANK \(bank + 1)" : trimmed
     }
 
-    /// Returns a PNG at the current wallpaper size for the picked file. Other sizes are scaled and cropped to fill it.
-    private func wallpaperFile(from url: URL) -> URL? {
-        guard let data = try? Data(contentsOf: url), let rep = NSBitmapImageRep(data: data) else { return nil }
-        if rep.pixelsWide == wallpaperWidth && rep.pixelsHigh == wallpaperHeight { return url }
-
-        let width = CGFloat(wallpaperWidth)
-        let height = CGFloat(wallpaperHeight)
-        let scale = max(width / CGFloat(rep.pixelsWide), height / CGFloat(rep.pixelsHigh))
-        let drawSize = NSSize(width: CGFloat(rep.pixelsWide) * scale, height: CGFloat(rep.pixelsHigh) * scale)
-        let origin = NSPoint(x: (width - drawSize.width) / 2, y: (height - drawSize.height) / 2)
-
-        guard let output = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: wallpaperWidth, pixelsHigh: wallpaperHeight,
-            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ) else { return nil }
-
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: output)
-        NSGraphicsContext.current?.imageInterpolation = .high
-        rep.draw(in: NSRect(origin: origin, size: drawSize))
-        NSGraphicsContext.restoreGraphicsState()
-
-        guard let png = output.representation(using: .png, properties: [:]) else { return nil }
-        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("SPCPlayerROMbuilder", isDirectory: true)
-        let destination = folder.appendingPathComponent(
-            "\(url.deletingPathExtension().lastPathComponent)-\(wallpaperWidth)x\(wallpaperHeight).png")
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try png.write(to: destination)
-            return destination
-        } catch {
-            return nil
-        }
-    }
-
-    private func pickPicture(title: String) -> URL? {
-        let panel = NSOpenPanel()
-        panel.title = title
-        panel.message = "Pictures are scaled and cropped to \(wallpaperWidth) × \(wallpaperHeight) pixels, and colors are reduced to 16 exact SNES colors."
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.allowedContentTypes = [.image]
-        guard panel.runModal() == .OK else { return nil }
-        return panel.url
-    }
-
-    func chooseBackground(for bank: Int) {
-        guard let url = pickPicture(title: "Select a background for \(displayName(for: bank))") else { return }
-        setBackground(from: url, for: bank)
-    }
-
-    func setBackground(from url: URL, for bank: Int) {
-        guard let fitted = wallpaperFile(from: url), let picture = Picture(url: fitted, source: url) else {
-            message = "Could not read \(url.lastPathComponent) as an image."
-            return
-        }
-        backgrounds[bank] = picture
-        message = "\(displayName(for: bank)) background set to \(url.lastPathComponent)."
-    }
-
-    func removeBackground(for bank: Int) {
-        backgrounds[bank] = nil
-        message = "\(displayName(for: bank)) background removed."
-    }
-
-    /// Switches between 512 × 448 and 256 × 224, scaling loaded pictures again from their original files.
+    /// Switches between 512 × 448 and 256 × 224 (the ROM is rebuilt at the chosen resolution).
     func setLowResolution(_ low: Bool) {
         guard low != lowResolution else { return }
         lowResolution = low
-        for bank in 0..<banks.count {
-            if let picture = backgrounds[bank], let refitted = refit(picture) {
-                backgrounds[bank] = refitted
-            }
-        }
         message = low
-            ? "Resolution set to 256 × 224 (Mode 1). Backgrounds were scaled to fit."
-            : "Resolution set to 512 × 448 (Mode 5). Backgrounds were scaled to fit."
-    }
-
-    private func refit(_ picture: Picture) -> Picture? {
-        guard let fitted = wallpaperFile(from: picture.source) else { return nil }
-        return Picture(url: fitted, source: picture.source)
+            ? "Resolution set to 256 × 224 (Mode 1)."
+            : "Resolution set to 512 × 448 (Mode 5)."
     }
 
     func chooseSongs(for bank: Int) {
@@ -258,14 +162,9 @@ final class BankStore: ObservableObject {
     }
 
     private func manifest() -> [String: Any] {
-        let wallpapers: [Any] = backgrounds.map { (picture: Picture?) -> Any in
-            if let picture { return picture.url.path }
-            return NSNull()
-        }
         return [
             "banks": banks.map { $0.map { $0.url.path } },
             "names": (0..<3).map { displayName(for: $0) },
-            "wallpapers": wallpapers,
         ]
     }
 
@@ -480,91 +379,14 @@ struct ContentView: View {
                 }
                 .toggleStyle(.checkbox)
                 .disabled(store.isBuilding)
-                Text("Wallpaper specs: \(store.wallpaperWidth) × \(store.wallpaperHeight) pixels. Any picture is scaled to cover, centre-cropped, and reduced to 16 exact SNES colors.")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(width: 230, alignment: .leading)
             Spacer(minLength: 8)
-            HStack(alignment: .bottom, spacing: 8) {
-                ForEach(0..<3, id: \.self) { index in
-                    PreviewBox(
-                        image: store.backgrounds[index]?.image,
-                        caption: "BANK \(index + 1)",
-                        onDropFiles: { urls in
-                            if let url = urls.first { store.setBackground(from: url, for: index) }
-                        },
-                        onClear: { store.removeBackground(for: index) }
-                    )
-                }
-            }
-            .disabled(store.isBuilding)
             Button("Generate ROM") { store.generateROM() }
                 .buttonStyle(PillButtonStyle(prominent: true))
                 .fixedSize()
                 .keyboardShortcut(.defaultAction)
                 .disabled(store.isBuilding || store.banks[0].isEmpty)
-        }
-    }
-}
-
-/// A small preview of a background. It stays empty until a picture is chosen or dropped on it.
-/// Hovering over a filled preview shows a circled X that removes the picture.
-struct PreviewBox: View {
-    static let width: CGFloat = 84
-    static let height: CGFloat = 74
-
-    let image: NSImage?
-    let caption: String
-    let onDropFiles: ([URL]) -> Void
-    let onClear: () -> Void
-
-    @State private var hovering = false
-    @State private var targeted = false
-
-    var body: some View {
-        VStack(spacing: 3) {
-            ZStack(alignment: .topTrailing) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color.white.opacity(0.35))
-                    if let image {
-                        Image(nsImage: image)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .padding(4)
-                            .clipShape(RoundedRectangle(cornerRadius: 9))
-                    }
-                }
-                .frame(width: Self.width, height: Self.height)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(targeted ? Skin.purple : Skin.darkPurple.opacity(0.5), lineWidth: targeted ? 2 : 1)
-                )
-                .onDrop(of: [UTType.fileURL], isTargeted: $targeted) { providers in
-                    loadDroppedFiles(providers, completion: onDropFiles)
-                    return !providers.isEmpty
-                }
-
-                if hovering && image != nil {
-                    Button(action: onClear) {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 14))
-                            .symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, Skin.darkPurple)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Remove picture")
-                    .padding(3)
-                }
-            }
-            .onHover { hovering = $0 }
-
-            Text(caption)
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundColor(Skin.darkPurple)
-                .fixedSize()
         }
     }
 }
@@ -595,15 +417,6 @@ struct BankColumn: View {
                 .foregroundColor(Skin.darkPurple)
 
             BankBox(store: store, index: index)
-
-            Button("Choose Background") { store.chooseBackground(for: index) }
-                .buttonStyle(PillButtonStyle())
-                .disabled(store.isBuilding)
-                .contextMenu {
-                    if store.backgrounds[index] != nil {
-                        Button("Remove Background") { store.removeBackground(for: index) }
-                    }
-                }
         }
         .frame(maxWidth: .infinity)
     }
