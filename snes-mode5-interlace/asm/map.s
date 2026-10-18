@@ -763,13 +763,33 @@ persp_on:
     stx $4372
     lda #SKY_BANK
     sta $4374
+    ; Horizon logo bands start at zero, and the heading baseline is the current heading.
+    lda M7ANG
+    sta PSCR_LAST
+    rep #$20
+    .al
+    stz PSCR_POS
+    stz PSCR_POS+2
+    stz PSCR_POS+4
+    stz PSCR_POS+6
+    lda #$0020
+    sta PSCR_SPD
+    lda #$ffc0
+    sta PSCR_SPD+2
+    lda #$0060
+    sta PSCR_SPD+4
+    lda #$ff80
+    sta PSCR_SPD+6
+    sep #$20
+    .as
     jsr persp_nmi
     stz $2121
     ldx #M7_PAL
     ldy #2
     lda #M7_BANK
     jsr dma_to_cgram
-    lda #$be
+    ; Channels 1-5 (matrices), 6 (horizon logo bands) and 7 (Mode 1/Mode 7 switch).
+    lda #$fe
     sta $420c
     rts
 
@@ -798,10 +818,7 @@ persp_nmi:
     .xl
     lda ST_PERSP
     beq persp_nmi_done
-    ; BG2 (the sky) scrolls with the heading so it turns with the floor.
-    lda M7ANG
-    sta $210f
-    stz $210f
+    jsr persp_scroll
     lda M7ANG
     ldx #$00
     ldy #PERSP_BANK
@@ -823,6 +840,80 @@ persp_nmi:
     ldy #PERSP_TD_BANK
     jsr persp_set
 persp_nmi_done:
+    rts
+
+; Horizon logo bands: each 16-line band slides sideways by its own amount for every heading step, so turning
+; moves the lines, and the top band is slowest and farthest. Writes the HDMA table for BG2 HOFS and sets
+; channel 6 up for it (tr_oam_dma uses channel 6 earlier in the NMI, so this runs after that). Exits .as .xl.
+persp_scroll:
+    .as
+    .xl
+    lda M7ANG
+    sec
+    sbc PSCR_LAST
+    sta PSCR_DW
+    stz PSCR_DW+1
+    lda M7ANG
+    sta PSCR_LAST
+    rep #$20
+    .al
+    lda PSCR_DW
+    and #$00ff
+    cmp #$0080
+    bcc pscr_dw_pos
+    ora #$ff00
+pscr_dw_pos:
+    sta PSCR_DW
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    sta PSCR_TMP
+    ldx #0
+pscr_band:
+    lda PSCR_POS,x
+    clc
+    adc PSCR_SPD,x
+    clc
+    adc PSCR_TMP
+    sta PSCR_POS,x
+    asl PSCR_TMP
+    inx
+    inx
+    cpx #8
+    bcc pscr_band
+    sep #$20
+    .as
+    lda #$10
+    sta PSCR_TABLE
+    lda PSCR_POS+1
+    sta PSCR_TABLE+1
+    stz PSCR_TABLE+2
+    lda #$10
+    sta PSCR_TABLE+3
+    lda PSCR_POS+3
+    sta PSCR_TABLE+4
+    stz PSCR_TABLE+5
+    lda #$10
+    sta PSCR_TABLE+6
+    lda PSCR_POS+5
+    sta PSCR_TABLE+7
+    stz PSCR_TABLE+8
+    lda #$10
+    sta PSCR_TABLE+9
+    lda PSCR_POS+7
+    sta PSCR_TABLE+10
+    stz PSCR_TABLE+11
+    stz PSCR_TABLE+12
+    lda #$02
+    sta $4360
+    lda #$0f
+    sta $4361
+    ldx #PSCR_TABLE
+    stx $4362
+    lda #$7e
+    sta $4364
     rts
 
 ; Points one HDMA channel (X = 0, $10, $20, $30 for channels 2-5) at table A (0..255), whose tables sit in
@@ -973,7 +1064,7 @@ map_enter:
     .as
     lda #$01
     sta $420b
-    ; Sky horizon: 128 4bpp tiles at word $5000 and the 32x8 BG2 tilemap at word $4000.
+    ; Horizon logo: 32 4bpp tiles at word $5000 and the 32x8 BG2 tilemap at word $4000.
     rep #$20
     .al
     lda #$5000
@@ -982,6 +1073,7 @@ map_enter:
     .as
     lda #SKY_BANK
     ldx #SKY_CHAR_OFF
+    ldy #SKY_CHAR_BYTES
     jsr dma_to_vram_bank
     rep #$20
     .al

@@ -1255,54 +1255,25 @@ def song_pair_banks(exhirom: bool) -> list[int]:
     return pairs
 
 
-SKYLINE_COLOURS = ((0.10, 0.13, 0.26), (0.22, 0.30, 0.50), (0.98, 0.86, 0.46))  # tower, roof edge, lit window
-SKYLINE_HEIGHTS = (14, 22, 9, 30, 18, 25, 12, 20)  # tower heights in pixels; eight 16-pixel towers repeat every 128
-
-
-def _overlay_skyline(grid: list[list[int]], tower: int, edge: int, window: int) -> None:
-    """Draws original towers along the bottom of the sky: a dark body, a lit roof edge, and windows that are lit on
-    a fixed pattern so the skyline repeats cleanly across the 128-pixel tile period."""
-    height = len(grid)
-    for x in range(len(grid[0])):
-        slot = x // 16
-        top = height - SKYLINE_HEIGHTS[slot % len(SKYLINE_HEIGHTS)]
-        for y in range(top, height):
-            cell = tower
-            if y == top:
-                cell = edge
-            elif x % 16 in (3, 4, 11, 12) and (y - top) % 6 in (2, 3) and (slot + (y - top) // 6) % 2 == 0:
-                cell = window
-            grid[y][x] = cell
-
-
-def load_sky(path: Path) -> dict[str, bytes] | None:
-    """The horizon sky from the 128x112 picture: its bottom 64 rows with an overlaid skyline, as 4bpp BG2 tiles,
-    a tilemap that repeats the 16 tile columns across 32, and the colours for CGRAM 96-111. Returns None when there
-    is no picture, which leaves the sky transparent."""
-    if not path.exists():
-        return None
+def load_horizon_logo(path: Path) -> dict[str, bytes]:
+    """The horizon's BG2 picture is the 128x16 SPC Player logo: 32 unique 4bpp tiles (16 columns over two tile rows)
+    and the colours for CGRAM 96-111. A 16-line band is one tile row pair, and the tilemap repeats the logo twice
+    across the 256-pixel screen, so each band can scroll sideways and wrap cleanly."""
     width, height, rows = read_png(path)
-    if (width, height) != (SKY_WIDTH, SKY_HEIGHT):
-        raise ValueError(f"{path} is {width}x{height}, expected {SKY_WIDTH}x{SKY_HEIGHT}")
-    reduced, cloud_colours = reduce_to_snes_colors(rows[SKY_TOP_ROW:], SKY_COLOURS - len(SKYLINE_COLOURS))
-    grid = [list(row) for row in reduced]
-    tower, edge, window = (_rgb15(*c) for c in SKYLINE_COLOURS)
-    _overlay_skyline(grid, tower, edge, window)
-    colours = list(cloud_colours) + [tower, edge, window]
-    if len(colours) > SKY_COLOURS:
-        raise ValueError(f"{path} needs {len(colours)} colours; the sky has room for {SKY_COLOURS}")
-    reduced = grid
+    if (width, height) != (LOGO_WIDTH, LOGO_HEIGHT):
+        raise ValueError(f"{path} is {width}x{height}, expected {LOGO_WIDTH}x{LOGO_HEIGHT}")
+    reduced, colours = reduce_to_snes_colors(rows, SKY_COLOURS)
     index = {colour: i + 1 for i, colour in enumerate(colours)}
-    tile_cols = SKY_WIDTH // 8
+    tile_cols = LOGO_WIDTH // 8
     chars = bytearray()
-    for tr in range(64 // 8):
+    for tr in range(LOGO_HEIGHT // 8):
         for tc in range(tile_cols):
             block = [[index[reduced[tr * 8 + y][tc * 8 + x]] for x in range(8)] for y in range(8)]
             chars += encode_4bpp(block)
     tilemap = bytearray()
     for row in range(64 // 8):
         for col in range(32):
-            tile = row * tile_cols + col % tile_cols
+            tile = (row % 2) * tile_cols + col % tile_cols
             # Palette 6 sits in bits 10-12 of the tilemap word, so the high byte is $18 plus the tile's high bit.
             tilemap += bytes((tile & 0xFF, 0x18 | (tile >> 8)))
     palette = bytearray(32)
@@ -1450,17 +1421,13 @@ M7_TABLE_BYTES = 3 * M7_LINES + 1
 PERSP_HEADINGS = 256
 PERSP_STRIDE = 512
 PERSP_BANKS = 4
-DEFAULT_SKY = ASSETS / "sky.png"
-SKY_WIDTH = 128
-SKY_HEIGHT = 112
-SKY_TOP_ROW = 48  # the bottom 64 rows, the part nearest the horizon
 SKY_COLOURS = 15  # BG2 palette 6 (CGRAM 96-111) minus its transparent colour 0
 SKY_FIRST_COLOUR = 96
-# The horizon sky lives in the map's meta bank, after the palette, tiles and line tables (which end at $4E00).
-SKY_CHAR_OFF = 0x5000  # 128 tiles, 4 KB
+# The horizon picture lives in the map's meta bank, after the palette, tiles and line tables (which end at $4E00).
+SKY_CHAR_OFF = 0x5000  # the logo's 32 tiles, 4bpp
+SKY_CHAR_BYTES = 32 * 32  # 32 tiles of 32 bytes (4bpp)
 SKY_MAP_OFF = 0x6000  # BG2 tilemap
 SKY_MODE_OFF = 0x6200  # $2105 HDMA table
-SKY_CHAR_BYTES = 128 * 32  # 128 tiles of 32 bytes (4bpp)
 SKY_MAP_BYTES = 32 * 8 * 2  # 32 columns by 8 rows, two bytes each
 # Horizon view only. A nearer first floor line tilts the floor more steeply. A zoom above 1 scales the
 # matrix up, so each screen pixel covers more map and more landscape is visible.
@@ -1537,7 +1504,7 @@ def _m7_hdma(words: list[int]) -> bytes:
 
 
 def _m7_sky() -> bytes:
-    """Mode 0 HDMA table for $212C: sky lines use BG2 (the sky picture) and sprites, floor lines add BG1.
+    """Mode 0 HDMA table for $212C: sky lines use BG2 (the logo bands) and sprites, floor lines add BG1.
     Non-repeat entries (count, value) hold each value for count lines."""
     sky_lines = M7_HORIZON
     floor_lines = M7_LINES - sky_lines
@@ -1901,13 +1868,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--output", type=Path, default=BUILD / "mode5-interlace.sfc")
     parser.add_argument(
-        "--sky",
-        type=Path,
-        default=DEFAULT_SKY,
-        help=f"{SKY_WIDTH}x{SKY_HEIGHT} PNG for the horizon sky, at most 15 colours (default: {DEFAULT_SKY.name}); "
-        "missing means no sky",
-    )
-    parser.add_argument(
         "--resolution",
         type=int,
         choices=(448, 224),
@@ -1973,7 +1933,7 @@ def main(argv: list[str] | None = None) -> int:
     code_base = bank_offset(0x40) + 0x8000 if exhirom else 0x8000
     wall_banks = [WALL_FIRST_BANK + k for k in range(WALL_COUNT)]
     blob_banks = [BLOB_FIRST_BANK + k for k in range(BANKS)]
-    sky = load_sky(args.sky)
+    sky = load_horizon_logo(LOGO_PATH)
     map_data = load_map(sky)
     map_layout, map_col_table, map_row_table = make_map_banks(map_data, map_first_bank(exhirom), sky)
     map_banks = [map_first_bank(exhirom) + k for k in range(len(map_layout))]
