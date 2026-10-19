@@ -2331,6 +2331,9 @@ timer_redraw:
 timer_done:
     lda MAPON
     beq m7_nmi_off
+    ; Keep colour math off on the Mode 7 map. Panel blend values otherwise wash out the map.
+    stz $2131
+    stz $2130
     jsr tr_oam_dma
     jsr map_nmi
     jmp ui_dma_done
