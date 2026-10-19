@@ -833,8 +833,8 @@ persp_nmi:
 persp_nmi_done:
     rts
 
-; Horizon sky: the whole picture slides sideways with the heading and holds still while the ship flies forward. A
-; right turn adds to the heading, so HOFS grows and the sky moves left. The picture is 256 pixels, the same width as
+; Horizon sky: the whole picture slides sideways with the heading and holds still while the ship flies forward. The
+; sky moves opposite to the heading change. The picture is 256 pixels, the same width as
 ; the BG2 map, so it wraps into a seamless loop. HOFS is written directly during NMI. Exits .as .xl.
 persp_scroll:
     .as
@@ -854,7 +854,13 @@ persp_scroll:
     bcc pscr_dw_pos
     ora #$ff00
 pscr_dw_pos:
-    ; Scroll per heading step is 8.8 fixed point: DW << 6 is a quarter pixel per step.
+    ; The sky moves opposite to the heading change: R (heading down) moves it left, L (heading up) moves it right.
+    eor #$ffff
+    inc a
+    ; Scroll per heading step is 8.8 fixed point: DW << 9 is two pixels per step.
+    asl a
+    asl a
+    asl a
     asl a
     asl a
     asl a
@@ -1019,7 +1025,7 @@ map_enter:
     .as
     lda #$01
     sta $420b
-    ; Horizon sky: up to 128 4bpp tiles at word $5000 and the 32x8 BG2 tilemap at word $4000.
+    ; Horizon sky: up to 256 4bpp tiles at word $5000 (below the OBJ font at $6000) and the 32x8 BG2 tilemap at word $4000.
     rep #$20
     .al
     lda #$5000

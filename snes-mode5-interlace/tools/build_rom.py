@@ -1243,9 +1243,9 @@ GRID = 512  # cells per side of the 4096 picture
 
 
 def map_first_bank(exhirom: bool) -> int:
-    """First of the map's two banks. Songs fill everything below it. A song pair also uses the bank after
-    its first, so HiROM's last pair ($F5) ends in $F6 and the map starts at $F7."""
-    return 0x75 if exhirom else 0xF7
+    """First bank of the map. Songs fill everything below it. In HiROM the map, perspective tables and Mode 7
+    bank ($FF) fill the last ten banks, so the map starts at $F6 and the last song pair is $F4-$F5."""
+    return 0x75 if exhirom else 0xF6
 
 
 def song_pair_banks(exhirom: bool) -> list[int]:
@@ -1255,12 +1255,12 @@ def song_pair_banks(exhirom: bool) -> list[int]:
         pairs = list(range(FIRST_SONG_BANK, 0xFF, 2))  # $C7..$FD: 28 pairs in the first 4 MiB
         pairs += list(range(0x41, first_free, 2))  # $41..$73: 26 pairs in the second 4 MiB
     else:
-        pairs = list(range(FIRST_SONG_BANK, first_free, 2))  # $C7..$F5: 24 pairs
+        pairs = list(range(FIRST_SONG_BANK, first_free, 2))  # $C6..$F4: 24 pairs
     return pairs
 
 
 def load_sky(path: Path) -> dict[str, bytes]:
-    """The horizon's BG2 picture: the bottom 64 rows of the 256x80 sky, as unique 4bpp tiles (up to 128).
+    """The horizon's BG2 picture: the top 64 rows of the 256x80 sky, as unique 4bpp tiles (up to 256).
 
     Transparent pixels are colour 0, so the backdrop shows through. The picture is exactly as wide as the 256-pixel
     BG2 map, so HOFS wraps it into an endless loop.
@@ -1450,14 +1450,14 @@ SKY_FIRST_COLOUR = 96
 SKY_PATH = ASSETS / "sky.png"
 SKY_WIDTH = 256
 SKY_HEIGHT = 80
-SKY_TOP_ROW = 16  # the picture's bottom 64 rows are shown, so its pale haze meets the floor at line 64
+SKY_TOP_ROW = 0  # the picture's top 64 rows are shown from line 0 down to the horizon at line 64
 SKY_VISIBLE_ROWS = 64
 # The horizon picture lives in the map's meta bank, after the palette, tiles and line tables (which end at $4E00).
-SKY_CHAR_OFF = 0x5000  # up to 128 tiles, 4bpp
-SKY_MAX_CHARS = 128
-SKY_CHAR_BYTES = SKY_MAX_CHARS * 32  # 128 tiles of 32 bytes (4bpp)
-SKY_MAP_OFF = 0x6000  # BG2 tilemap
-SKY_MODE_OFF = 0x6200  # $2105 HDMA table
+SKY_CHAR_OFF = 0x5000  # up to 256 tiles, 4bpp; in VRAM this fills word $5000-$5FFF, below the OBJ font at $6000
+SKY_MAX_CHARS = 256
+SKY_CHAR_BYTES = SKY_MAX_CHARS * 32  # 256 tiles of 32 bytes (4bpp)
+SKY_MAP_OFF = 0x7000  # BG2 tilemap
+SKY_MODE_OFF = 0x7200  # $2105 HDMA table
 SKY_MAP_BYTES = 32 * 8 * 2  # 32 columns by 8 rows, two bytes each
 # Horizon view only. A nearer first floor line tilts the floor more steeply. A zoom above 1 scales the
 # matrix up, so each screen pixel covers more map and more landscape is visible.
@@ -1907,7 +1907,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--hirom",
         action="store_true",
-        help="build a 4 MB HiROM ROM with up to 28 songs (default: 8 MB ExHiROM with up to 57)",
+        help="build a 4 MB HiROM ROM with up to 24 songs (default: 8 MB ExHiROM with up to 54)",
     )
     args = parser.parse_args(argv)
 
