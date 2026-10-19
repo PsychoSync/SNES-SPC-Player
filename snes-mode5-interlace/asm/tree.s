@@ -479,6 +479,15 @@ tr_oam_dma:
     sta $4366
     lda #$40
     sta $420b
+    ; The OAM DMA overwrote channel 6, so re-arm the $2131 blend HDMA (see main.s window setup).
+    lda #$00
+    sta $4360
+    lda #$31
+    sta $4361
+    ldx #<>blend
+    stx $4362
+    lda #`blend
+    sta $4364
     rts
 
 ; Enter Mode 7: starts from the playing song (if any), or from the first game.

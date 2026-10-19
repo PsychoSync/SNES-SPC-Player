@@ -282,7 +282,25 @@ clear_vram:
     stx $4312
     lda #`window
     sta $4314
-    lda #$02
+    ; HDMA channel 6 feeds $2131 per scanline (see make_panel_tables in build_rom.py). tr_oam_dma re-arms it each NMI.
+    lda #$00
+    sta $4360
+    lda #$31
+    sta $4361
+    ldx #<>blend
+    stx $4362
+    lda #`blend
+    sta $4364
+    ; HDMA channel 5 feeds $2130 per scanline. Mode 7 perspective borrows it, so m7_leave re-arms it.
+    lda #$00
+    sta $4350
+    lda #$30
+    sta $4351
+    ldx #<>clip
+    stx $4352
+    lda #`clip
+    sta $4354
+    lda #$62
     sta $420c
 
     stz $210d
@@ -732,14 +750,14 @@ logo_arm:
     sta $4343
     lda #$7e
     sta $4344
-    lda #$12
+    lda #$72
     sta $420c
     lda #$01
     sta LOGOON
     rts
 .endif
 la_off:
-    lda #$02
+    lda #$62
     sta $420c
     stz $210d
     stz $210d
@@ -947,7 +965,16 @@ m7_leave:
     stx $4312
     lda #`window
     sta $4314
-    lda #$02
+    ; Channel 5 was Mode 7 perspective; re-arm the $2130 clip table.
+    lda #$00
+    sta $4350
+    lda #$30
+    sta $4351
+    ldx #<>clip
+    stx $4352
+    lda #`clip
+    sta $4354
+    lda #$62
     sta $420c
     stz $210d
     stz $210d
@@ -2900,6 +2927,10 @@ bwcycle:
     .binary "../build/bwcycle.bin"
 window:
     .binary "../build/window.bin"
+clip:
+    .binary "../build/clip.bin"
+blend:
+    .binary "../build/blend.bin"
 blank_row:
     .binary "../build/blank_row.bin"
 dedicated_row:

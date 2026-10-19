@@ -708,6 +708,32 @@ def make_window_table() -> bytes:
     return bytes(out)
 
 
+BLEND_SEE_THROUGH_LINES = (0, 2)  # of every 5 scanlines
+BLEND_LINES = 224  # visible scanlines covered by the panel HDMA, same span as the window table
+
+
+def make_panel_tables() -> tuple[bytes, bytes]:
+    """HDMA tables for the panel window, one entry per scanline (count 1, value).
+
+    Returns (table for $2130, table for $2131). On see-through lines colour math blends the
+    SPC pattern 50/50 with the fixed colour. On the other lines the main screen is forced black
+    inside the window and the fixed colour is added, so the panel shows the fixed colour alone.
+    Two of every five lines are see-through, which gives about 20% see-through overall.
+    """
+    clip = bytearray()
+    blend = bytearray()
+    for line in range(BLEND_LINES):
+        if line % 5 in BLEND_SEE_THROUGH_LINES:
+            clip.extend((1, 0x10))
+            blend.extend((1, 0x61))
+        else:
+            clip.extend((1, 0x90))
+            blend.extend((1, 0x21))
+    clip.append(0)
+    blend.append(0)
+    return bytes(clip), bytes(blend)
+
+
 def make_window_table_lores() -> bytes:
     """HDMA table for WH0-WH3 at 256x224: window 1 frames the track list and the lower box.
 
@@ -2056,6 +2082,7 @@ def main(argv: list[str] | None = None) -> int:
     (BUILD / "m7.inc").write_text(make_m7_inc())
     (BUILD / "map.inc").write_text(make_map_inc(map_banks, map_col_table, map_row_table, persp_bank))
     (BUILD / "m7_tables.inc").write_text(make_m7_tables_inc())
+    panel_clip_table, panel_blend_table = make_panel_tables()
     for name, data in (
         ("palette", make_palette(palette_colors)),
         ("bg1_tiles", bg1_tiles),
@@ -2063,6 +2090,8 @@ def main(argv: list[str] | None = None) -> int:
         ("cycle", make_cycle()),
         ("bwcycle", make_bwcycle()),
         ("window", make_window_table_lores() if lores else make_window_table()),
+        ("clip", panel_clip_table),
+        ("blend", panel_blend_table),
         ("blank_row", blobs[0][1]["blank_row"]),
         ("dedicated_row", blobs[0][1]["dedicated_row"]),
     ):
