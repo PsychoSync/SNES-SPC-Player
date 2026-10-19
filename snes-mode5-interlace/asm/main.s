@@ -262,9 +262,9 @@ clear_vram:
     stz $2123
     stz $212e
     stz $212f
-    lda #$90
+    lda #$10
     sta $2130
-    lda #$21
+    lda #$61
     sta $2131
     lda #$38
     sta $2132
