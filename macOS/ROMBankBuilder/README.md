@@ -12,19 +12,21 @@ with a manifest of the selected files.
    Files without a title tag show their file name. Hover over a row and click
    the circled **x** to remove that song from the bank.
 3. Each bank shows its count against the most songs it can hold. Each bank
-   holds at most 19 songs, and the total across all banks is at most 57. If
-   the ROM falls back to HiROM, the total is 28.
+   holds at most 19 songs, and the total across all banks is at most 54.
 4. Give a bank a custom name by typing into its name box.
-5. Click **Generate ROM** (needs at least one song in BANK 1) and choose where
+5. Choose the ROM type: **ExHiROM 8 MB** (up to 54 songs) or **HiROM 4 MB**
+   (up to 24 songs, for hardware that needs HiROM).
+6. Click **Generate ROM** (needs at least one song in BANK 1) and choose where
    to save the `.sfc` file.
 
-The ROM's pictures are built in: the SPC Player logo on the song list and the
-voice picture on the voice screen.
+The ROM's pictures are built in: the sky strip on the horizon and the voice
+picture on the voice screen.
 
 Tick **Low resolution 256 × 224 (Mode 1)** to build for a 256 × 224 screen instead.
 The 224 build passes `--resolution 224`
 to the generator. The 224 build is in progress: the voice-mute and controls page
 is not built yet.
+The HiROM choice passes `--hirom` to the generator.
 
 The generator must be run from the project. The app defaults to
 `~/ATV1sm/snes-mode5-interlace`.

@@ -78,7 +78,7 @@ final class BankStore: ObservableObject {
     static let maxBankSongs = 19
     /// An 8 MB ExHiROM holds 54 songs across all banks, after the 7 map banks.
     static let maxSongs = 54
-    /// A 4 MB HiROM build is also made when the songs fit in it, after the map banks.
+    /// A HiROM (4 MB) build holds at most this many songs after the map banks.
     static let hiromMaxSongs = 24
     /// Bank names are shown in the ROM's font, so only these characters are accepted.
     static let bankNameLimit = 18
@@ -86,6 +86,8 @@ final class BankStore: ObservableObject {
     /// Mode 1 at 256 × 224 is the default for compatibility with scalers and CRTs.
     /// Mode 5 at 512 × 448 (interlaced) is the high-resolution option.
     @Published var lowResolution = true
+    /// ExHiROM (8 MB, up to 54 songs) is the default. HiROM (4 MB, up to 24 songs) is for hardware or flash carts that need it.
+    @Published var useHiROM = false
     /// The snes-mode5-interlace project that contains the ROM generator.
     let projectDirectory = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("ATV1sm/snes-mode5-interlace", isDirectory: true)
@@ -168,12 +170,15 @@ final class BankStore: ObservableObject {
         ]
     }
 
-    /// Writes the ExHiROM ROM and, when the songs fit, a HiROM ROM next to it.
-    /// The builds run one after the other because they share the generator's build folder.
+    /// Writes one ROM of the chosen type (ExHiROM or HiROM) at the chosen resolution.
     func generateROM() {
         guard !isBuilding else { return }
         guard !banks[0].isEmpty else {
             message = "BANK 1 needs at least one song."
+            return
+        }
+        if useHiROM && total > Self.hiromMaxSongs {
+            message = "HiROM holds at most \(Self.hiromMaxSongs) songs. Remove songs or choose ExHiROM."
             return
         }
         let script = projectDirectory.appendingPathComponent("tools/build_rom.py")
@@ -188,33 +193,21 @@ final class BankStore: ObservableObject {
         save.allowedContentTypes = [UTType(filenameExtension: "sfc") ?? .data]
         guard save.runModal() == .OK, let output = save.url else { return }
 
-        let base = output.deletingPathExtension().lastPathComponent
-        let folder = output.deletingLastPathComponent()
-        var jobs: [(label: String, output: URL, hirom: Bool)] = [("ExHiROM", output, false)]
-        var note = ""
-        if total <= Self.hiromMaxSongs {
-            jobs.append(("HiROM", folder.appendingPathComponent("\(base)-hirom.sfc"), true))
-        } else {
-            note = " HiROM skipped: it holds at most \(Self.hiromMaxSongs) songs."
-        }
-
+        let label = useHiROM ? "HiROM" : "ExHiROM"
         let manifest = manifest()
         let directory = projectDirectory
         let resolution = lowResolution ? 224 : 448
+        let hirom = useHiROM
         isBuilding = true
-        message = "Building ROM..."
+        message = "Building \(label) ROM..."
 
         DispatchQueue.global(qos: .userInitiated).async {
-            var lines: [String] = []
-            for job in jobs {
-                let result = Self.runGenerator(
-                    script: script, manifest: manifest, output: job.output, hirom: job.hirom,
-                    resolution: resolution, directory: directory)
-                lines.append("\(job.label): \(result.message)")
-            }
+            let result = Self.runGenerator(
+                script: script, manifest: manifest, output: output, hirom: hirom,
+                resolution: resolution, directory: directory)
             DispatchQueue.main.async {
                 self.isBuilding = false
-                self.message = lines.joined(separator: "  ") + note
+                self.message = "\(label): \(result.message)"
             }
         }
     }
@@ -378,6 +371,14 @@ struct ContentView: View {
                         .font(.caption)
                 }
                 .toggleStyle(.checkbox)
+                .disabled(store.isBuilding)
+                Picker("", selection: $store.useHiROM) {
+                    Text("ExHiROM 8 MB").tag(false)
+                    Text("HiROM 4 MB").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .font(.caption)
                 .disabled(store.isBuilding)
             }
             .frame(width: 230, alignment: .leading)
