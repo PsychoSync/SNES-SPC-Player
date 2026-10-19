@@ -1562,6 +1562,13 @@ advance_track:
     .as
     lda MAPON
     beq at_not_m7
+    ; Drop any turn momentum so the map does not keep spinning into the next track.
+    rep #$20
+    .al
+    lda #$0000
+    sta ST_AV
+    sep #$20
+    .as
     lda #$00
     jmp tr_step
 at_not_m7:

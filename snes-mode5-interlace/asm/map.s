@@ -37,8 +37,8 @@ MTMP = $f8        ; scratch word
 MTMP2 = $fa       ; camera scratch word
 MSTEP = $fc       ; camera step: 1, or 3 with Y held
 ; Used only by map_turn. The NMI never touches these, so a turn in progress cannot be corrupted.
-MTURN_T = $fe     ; target turn rate
-MTURN_H = $ff     ; heading word while it is updated
+MTURN_T = $fe     ; target turn rate (word $fe-$ff)
+MTURN_H = $f0     ; heading word while it is updated (word $f0-$f1, clear of MTURN_T)
 
 ; Expands the RLE line at MPTR (24-bit; pairs of run length and cell id) into LINEBUF_L: 512 cells.
 ; Exits .al .xl.
