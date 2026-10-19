@@ -857,7 +857,7 @@ pscr_dw_pos:
     ; The sky moves opposite to the heading change: R (heading down) moves it left, L (heading up) moves it right.
     eor #$ffff
     inc a
-    ; Scroll per heading step is 8.8 fixed point: DW << 9 is two pixels per step.
+    ; Scroll per heading step is 8.8 fixed point: DW << 8 is one pixel. Three pixels is one pixel plus twice it.
     asl a
     asl a
     asl a
@@ -866,7 +866,10 @@ pscr_dw_pos:
     asl a
     asl a
     asl a
+    sta PSCR_DW
     asl a
+    clc
+    adc PSCR_DW
     clc
     adc PSCR_POS
     sta PSCR_POS
