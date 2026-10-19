@@ -763,23 +763,12 @@ persp_on:
     stx $4372
     lda #SKY_BANK
     sta $4374
-    ; Horizon Sky bands start at zero, and the heading baseline is the current heading.
+    ; The sky's scroll starts at zero, and the heading baseline is the current heading.
     lda M7ANG
     sta PSCR_LAST
     rep #$20
     .al
     stz PSCR_POS
-    stz PSCR_POS+2
-    stz PSCR_POS+4
-    stz PSCR_POS+6
-    lda #$0020
-    sta PSCR_SPD
-    lda #$ffc0
-    sta PSCR_SPD+2
-    lda #$0060
-    sta PSCR_SPD+4
-    lda #$ff80
-    sta PSCR_SPD+6
     sep #$20
     .as
     jsr persp_nmi
@@ -788,8 +777,8 @@ persp_on:
     ldy #2
     lda #M7_BANK
     jsr dma_to_cgram
-    ; Channels 1-5 (matrices), 6 (horizon sky bands) and 7 (Mode 1/Mode 7 switch).
-    lda #$fe
+    ; Channels 1-5 (matrices) and 7 (Mode 1/Mode 7 switch). The sky scrolls with a direct HOFS write, not HDMA.
+    lda #$be
     sta $420c
     rts
 
@@ -800,6 +789,8 @@ persp_off:
     lda #$00
     sta ST_PERSP
     stz $420c
+    stz $210f
+    stz $210f
     lda #$07
     sta $2105
     lda #$01
@@ -842,10 +833,9 @@ persp_nmi:
 persp_nmi_done:
     rts
 
-; Horizon sky bands: each band slides sideways while the heading changes, by its own amount per heading step, and
-; drifts at its own speed while Up or B moves the ship forward (the top band is slowest and farthest). A standing
-; ship leaves the sky still. Writes the HDMA table for BG2 HOFS and sets channel 6 up for it (tr_oam_dma uses
-; channel 6 earlier in the NMI, so this runs after that). Exits .as .xl.
+; Horizon sky: the whole picture slides sideways with the heading and holds still while the ship flies forward. A
+; right turn adds to the heading, so HOFS grows and the sky moves left. The picture is 256 pixels, the same width as
+; the BG2 map, so it wraps into a seamless loop. HOFS is written directly during NMI. Exits .as .xl.
 persp_scroll:
     .as
     .xl
@@ -864,63 +854,21 @@ persp_scroll:
     bcc pscr_dw_pos
     ora #$ff00
 pscr_dw_pos:
-    sta PSCR_DW
+    ; Scroll per heading step is 8.8 fixed point: DW << 6 is a quarter pixel per step.
     asl a
     asl a
     asl a
     asl a
     asl a
-    sta PSCR_TMP
-    ldx #0
-pscr_band:
-    lda PSCR_POS,x
+    asl a
     clc
-    adc PSCR_TMP
-    sta PSCR_POS,x
-    lda JOYPREV
-    and #$8800
-    beq pscr_still
-    lda PSCR_POS,x
-    clc
-    adc PSCR_SPD,x
-    sta PSCR_POS,x
-pscr_still:
-    asl PSCR_TMP
-    inx
-    inx
-    cpx #8
-    bcc pscr_band
+    adc PSCR_POS
+    sta PSCR_POS
     sep #$20
     .as
-    lda #$10
-    sta PSCR_TABLE
     lda PSCR_POS+1
-    sta PSCR_TABLE+1
-    stz PSCR_TABLE+2
-    lda #$10
-    sta PSCR_TABLE+3
-    lda PSCR_POS+3
-    sta PSCR_TABLE+4
-    stz PSCR_TABLE+5
-    lda #$10
-    sta PSCR_TABLE+6
-    lda PSCR_POS+5
-    sta PSCR_TABLE+7
-    stz PSCR_TABLE+8
-    lda #$10
-    sta PSCR_TABLE+9
-    lda PSCR_POS+7
-    sta PSCR_TABLE+10
-    stz PSCR_TABLE+11
-    stz PSCR_TABLE+12
-    lda #$02
-    sta $4360
-    lda #$0f
-    sta $4361
-    ldx #PSCR_TABLE
-    stx $4362
-    lda #$7e
-    sta $4364
+    sta $210f
+    stz $210f
     rts
 
 ; Points one HDMA channel (X = 0, $10, $20, $30 for channels 2-5) at table A (0..255), whose tables sit in

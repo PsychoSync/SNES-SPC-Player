@@ -88,11 +88,8 @@ LOGOON = $0e80
 ; Horizon sky bands (persp_scroll): four 8.8 positions and per-frame forward speeds, the heading at the last frame,
 ; the heading step being applied, and the 13-byte HDMA table for BG2 HOFS.
 PSCR_POS = $0e88
-PSCR_SPD = $0e90
 PSCR_LAST = $0e98
 PSCR_DW = $0e9a
-PSCR_TMP = $0e9c
-PSCR_TABLE = $0ea0
 UIBUF = $0600
 LINEBUF = $0400
 MAPADR0 = MAPADR0_PLACEHOLDER
