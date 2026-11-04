@@ -29,7 +29,7 @@ is not built yet.
 The HiROM choice passes `--hirom` to the generator.
 
 The generator must be run from the project. The app defaults to
-`~/ATV1sm/snes-mode5-interlace`.
+`~/SNES-SPC-Player/snes-mode5-interlace`.
 The build needs `python3` and `64tass` on the PATH (`/usr/local/bin` or
 `/opt/homebrew/bin`).
 

@@ -1,0 +1,23 @@
+# Copyrighted game music and ROMs: bring your own .spc dumps
+*.spc
+*.sfc
+*.smc
+*.IT
+*.it
+
+# Third-party tracker modules and local-only data
+impulse-tracker/
+_local-only/
+effects/
+
+# Build output
+build/
+.build/
+__pycache__/
+*.py[cod]
+*.swiftmodule
+*.swiftdoc
+*.swiftsourceinfo
+
+# macOS
+.DS_Store

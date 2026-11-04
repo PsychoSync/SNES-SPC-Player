@@ -90,7 +90,7 @@ final class BankStore: ObservableObject {
     @Published var useHiROM = false
     /// The snes-mode5-interlace project that contains the ROM generator.
     let projectDirectory = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("ATV1sm/snes-mode5-interlace", isDirectory: true)
+        .appendingPathComponent("SNES-SPC-Player/snes-mode5-interlace", isDirectory: true)
 
     @Published var banks: [[Song]] = [[], [], []]
     @Published var bankNames = ["BANK 1", "BANK 2", "BANK 3"]
@@ -183,7 +183,7 @@ final class BankStore: ObservableObject {
         }
         let script = projectDirectory.appendingPathComponent("tools/build_rom.py")
         guard FileManager.default.fileExists(atPath: script.path) else {
-            message = "Generator not found at \(script.path). Expected snes-mode5-interlace in ~/ATV1sm."
+            message = "Generator not found at \(script.path). Expected snes-mode5-interlace in ~/SNES-SPC-Player."
             return
         }
 
