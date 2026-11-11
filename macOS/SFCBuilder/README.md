@@ -5,14 +5,17 @@ A small macOS app (Intel and Apple Silicon) that packs ID666 `.spc` music files 
 ## Build the app
 
 ```sh
-make app      # build/SNES SPC Player Builder.app
+make app      # build/SNES SPC Player Builder.app (universal: arm64 and x86_64)
+make release  # build/SNES-SPC-Player-Builder-<version>-universal.zip and .sha256
 make run      # build and open it
 make clean
 ```
 
 The app runs `SnesCubicPlayer/tools/build_rom.py` in the project. It needs Python 3.10 or newer on the system. `64tass` and `exomizer` are bundled inside the app, so they do not need to be on the PATH. The project folder is found by searching up from the app bundle and the current directory, then `~/SNES-SPC-Player`.
 
-`make app` bundles `exomizer` and `64tass` (both x86_64, so they run under Rosetta on Apple silicon) with their licence notices. `make app` stops with an error if either tool is missing from PATH; use `make EXOMIZER_SRC=... TASS_SRC=...` to point at other copies.
+`make app` bundles `exomizer` and `64tass` with their licence notices. Both are universal (arm64 and x86_64), so the app runs natively on Apple silicon and Intel Macs. `make app` stops with an error if either tool is missing or lacks an arm64 or x86_64 slice. Homebrew on Intel installs x86_64-only copies, so point the build at universal copies with `make EXOMIZER_SRC=... TASS_SRC=...`.
+
+`make release` runs `make app` and then writes `build/SNES-SPC-Player-Builder-<version>-universal.zip` with a `.sha256` checksum. The release is ad-hoc signed, not notarised, so macOS will ask for confirmation on first launch (right-click, Open).
 
 ## Use
 
