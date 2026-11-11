@@ -1,7 +1,18 @@
 # SNES SPC Player
 
-A Super Nintendo ROM that plays SPC700 music from ID666 snapshots, with a
-flyable Mode 7 map, a horizon sky, and a track list.
+A Super Nintendo ROM that plays SPC700 music. (rom interface still a work-in-progress)
+
+Smaller songs, more songs per ROM
+
+- Shared sample pool: Identical instrument samples are stored once, even when many songs use them.
+- Shared RAM pages: Identical 256-byte blocks of song memory are stored once across songs. The builder keeps whichever layout is smaller.
+- Automatic tag stripping: Song metadata is removed to save space.
+- Smart block compression: Song data is compressed in 4 KB blocks. Each block uses the best of raw, LZSS, Exomizer, or zero-fill. Blocks that wouldn't shrink stay uncompressed.
+- Empty-space elimination: Unused memory costs almost nothing in the ROM.
+- Choice of compressor: Pick LZSS or Exomizer in Settings (Cmd-,).
+- Byte-based capacity meter: The builder shows exactly how much ROM space is left, not a guessed song count.
+- Built-in SPC inspector: Shows a full report for any song: sample map, hashes, and checks on the sound-chip state.
+
 
 ## Layout
 
