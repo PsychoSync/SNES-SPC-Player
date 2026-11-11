@@ -1,0 +1,74 @@
+# SNES SPC Player Builder
+
+A small macOS app (Intel and Apple Silicon) that packs ID666 `.spc` music files into an SNES `.sfc` ROM that plays them through the SPC700.
+
+## Build the app
+
+```sh
+make app      # build/SNES SPC Player Builder.app
+make run      # build and open it
+make clean
+```
+
+The app runs `SnesCubicPlayer/tools/build_rom.py` in the project. It needs Python 3.10 or newer on the system. `64tass` and `exomizer` are bundled inside the app, so they do not need to be on the PATH. The project folder is found by searching up from the app bundle and the current directory, then `~/SNES-SPC-Player`.
+
+`make app` bundles `exomizer` and `64tass` (both x86_64, so they run under Rosetta on Apple silicon) with their licence notices. `make app` stops with an error if either tool is missing from PATH; use `make EXOMIZER_SRC=... TASS_SRC=...` to point at other copies.
+
+## Use
+
+- **ROM options**: HiROM (4 MB, most compatible, default) or ExHiROM (8 MB, less compatible with flash carts). Hi-res is shown but disabled, because SnesCubicPlayer has no 448-line mode yet.
+- **Space**: the ROM is limited by its byte capacity, not a song count. The window shows the free space. A song is added only if the ROM can still hold it.
+- **Drag .spc or .ssb files onto the window** to add them. If the songs do not fit, the first ones that fit are kept and the rest are reported. Switching ROM types never deletes songs.
+- **Package all songs from same game** ignores ROM space when adding songs. Build writes one `.ssb` per game for the whole list, then asks before building a ROM from the songs that fit (Cancel or Build). If no song fits, only the `.ssb` files are written.
+- **Select songs** opens a browser. Double-click a file to play it, use the tape-deck controls to play, pause, stop, and skip, and drag or use ADD TO ROM to add songs. Hover a file for its ID666 tag, and after 3 seconds for its size. The window is fixed-size. Now Playing sits above the tape-deck controls and scrolls when the tag is long.
+- **Build .SFC** writes the ROM.
+- Open an `.ssb` bank in **Select songs** (or from Finder) to browse and preview
+  its songs. Bank versions 1-3 are supported, including shared RAM pages from the
+  SPC Bank Compiler. The reader restores RAM and samples to their original
+  addresses before playback. Select any subset and use **ADD TO ROM**, or drag
+  individual bank songs or a complete bank to **Songs in ROM**. Imported songs
+  are copied to playlist-owned temporary storage, so closing the browser is safe.
+  Only selected songs are repackaged for the ROM; unused bank samples/pages are
+  not carried along. The original `.ssb` is never modified.
+  New banks retain usable per-song ID666 durations even when text tags are
+  stripped. Songs with unknown timing still show the player's 2:30 fallback;
+  that display value is not a measured song length.
+
+## Compression
+
+**Use compression** in Settings (Command-comma) selects the ROM codec: **LZSS**
+(built in, fast) or **Exomizer** (bundled, usually smaller, slower to build and load).
+With compression off, the ROM stores raw data.
+
+Each song is split into 1 KB blocks: its 64 KB APU RAM and 128-byte DSP block give
+65 blocks. Every block is stored as zero, raw, LZSS, or Exomizer. Identical blocks
+are stored once in the ROM, which is always on. The 65816 player decodes blocks
+when a song loads. The **Analysis…** button shows the ROM space used, the encoding
+of each block type, and any files that were skipped because they are not valid SPC.
+
+The **Share identical data** and **Keep descriptive header tags** settings are saved
+but have no effect yet. ROM builds always share identical blocks. `.ssb` packaging
+always uses LZSS and keeps the header tags.
+
+Different games can still have identical bytes, and tracks with the same game name
+can differ. Sharing depends on the bytes, not on game names. No copyrighted sample
+assets are included in tests.
+
+## Tests
+
+```sh
+cd ../../SnesCubicPlayer
+make test          # Python unit tests (codec, ROM map, driver hook)
+```
+
+Run `swift test` in this folder for the `.ssb` reader, malformed maps, timing and
+partial-bank imports. Hardware checks require Mesen (`make mesen MESEN=... ROM=...`).
+The Mesen script runs the track-switch test. Nothing here tests real hardware.
+
+## Notes
+
+- `.spc` files and built ROMs are copyrighted or generated output. Do not commit them. `.gitignore` covers `*.spc`, `*.sfc`, and `*.smc`.
+- Playback uses [Game_Music_Emu](https://bitbucket.org/mpyne/game-music-emu/) (LGPL), vendored in `Sources/CGme`. See `Sources/CGme/LICENSE-GME.txt`.
+- Exomizer 3.1.2 is bundled unmodified in the app for song packing (Zlib AND GPL-3.0-or-later with Bison exception). Its notice and source link are in `Licenses/EXOMIZER-NOTICE.txt`, which `make app` copies into `Contents/Resources/Licenses/`.
+- 64tass 1.60.3243 is bundled unmodified to assemble the ROM (GPL-2.0, with LGPL-2.0/2.1 and my_getopt parts). Its notice, source link, and licence texts are in `Licenses/TASS64-NOTICE.txt` and `Licenses/TASS64-LICENSE-*.txt`, copied by `make app`.
+- The Exomizer decruncher in SnesCubicPlayer derives from Lind's zlib-licensed `exodec.c`. The notice is in `SnesCubicPlayer/asm/exo_decrunch.s`.

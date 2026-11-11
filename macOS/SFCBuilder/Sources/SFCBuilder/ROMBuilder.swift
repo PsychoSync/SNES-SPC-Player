@@ -1,0 +1,182 @@
+import Foundation
+
+/// Runs SnesCubicPlayer/tools/build_rom.py. It takes the SPC files, fills the ROM, and reports the result as JSON.
+enum ROMBuilder {
+    /// Finds SnesCubicPlayer in the repository, searching up from the app bundle and the working directory.
+    static func findProjectDirectory() -> URL? {
+        let fileManager = FileManager.default
+        let starts = [
+            Bundle.main.bundleURL,
+            URL(fileURLWithPath: fileManager.currentDirectoryPath),
+            fileManager.homeDirectoryForCurrentUser.appendingPathComponent("SNES-SPC-Player")
+        ]
+        for start in starts {
+            var directory = start
+            for _ in 0..<8 {
+                let candidate = directory.appendingPathComponent("SnesCubicPlayer", isDirectory: true)
+                if fileManager.fileExists(atPath: candidate.appendingPathComponent("tools/build_rom.py").path) {
+                    return candidate
+                }
+                let parent = directory.deletingLastPathComponent()
+                if parent.path == directory.path { break }
+                directory = parent
+            }
+        }
+        return nil
+    }
+
+    private static let pythonCandidates = ["/usr/local/bin/python3", "/opt/homebrew/bin/python3", "/usr/bin/python3"]
+
+    struct BuildError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    /// The JSON result printed by build_rom.py --json. Keys are snake_case in the script.
+    struct StorageReport: Decodable {
+        /// "ok", "too_many" (songs do not fit, exit 3) or "error".
+        let status: String
+        let mode: String?
+        let songsTotal: Int?
+        let songsIncluded: Int?
+        let songsRejected: Int?
+        let firstRejected: String?
+        let skippedInvalid: [String]?
+        let romBytesCapacity: Int?
+        let romBytesUsed: Int?
+        let romBytesFree: Int?
+        let output: String?
+        let blockModes: [String: Int]?
+        let message: String?
+
+        /// True when every song fits in the ROM.
+        var fits: Bool { status == "ok" && (songsRejected ?? 0) == 0 }
+
+        var description: String {
+            var lines: [String] = []
+            if let total = songsTotal, let included = songsIncluded {
+                lines.append("Songs: \(included) of \(total) fit in the \(mode ?? "ROM").")
+            }
+            if let first = firstRejected {
+                lines.append("First song that does not fit: \(first)")
+            }
+            if let used = romBytesUsed, let capacity = romBytesCapacity {
+                lines.append("ROM space: \(Format.bytes(used)) used of \(Format.bytes(capacity)).")
+            }
+            if let modes = blockModes, !modes.isEmpty {
+                let text = modes.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
+                lines.append("Block encodings: \(text)")
+            }
+            if let skipped = skippedInvalid, !skipped.isEmpty {
+                lines.append("Skipped (not valid SPC files): \(skipped.joined(separator: ", "))")
+            }
+            return lines.joined(separator: "\n")
+        }
+    }
+
+    /// Blocking. Call from a background queue. Fails unless every song fits.
+    static func build(songs: [Song], hirom: Bool, output: URL,
+                      compression: CompressionSettings = CompressionSettings()) throws {
+        let report = try run(songs: songs, hirom: hirom, output: output, compression: compression, fitFirst: false)
+        guard report.fits else {
+            throw BuildError(message: "Only \(report.songsIncluded ?? 0) of \(report.songsTotal ?? songs.count) songs fit in the ROM. Remove some songs and try again.")
+        }
+    }
+
+    /// Blocking. Call from a background queue. Reports the songs that fit without writing a ROM.
+    static func estimate(songs: [Song], hirom: Bool, compression: CompressionSettings) throws -> StorageReport {
+        try run(songs: songs, hirom: hirom, output: nil, compression: compression, fitFirst: true)
+    }
+
+    /// Returns the parsed report for "ok" and "too_many". Throws for errors and missing tools.
+    private static func run(songs: [Song], hirom: Bool, output: URL?,
+                            compression: CompressionSettings, fitFirst: Bool) throws -> StorageReport {
+        guard !songs.isEmpty else {
+            throw BuildError(message: "Add at least one SPC file first.")
+        }
+        guard let project = findProjectDirectory() else {
+            throw BuildError(message: "SnesCubicPlayer/tools/build_rom.py was not found. Keep the app inside the SNES-SPC-Player checkout.")
+        }
+        guard let python = pythonCandidates.first(where: isSupportedPython) else {
+            throw BuildError(message: "Python 3.10 or newer was not found.")
+        }
+
+        var arguments = [
+            project.appendingPathComponent("tools/build_rom.py").path,
+            "--mode", hirom ? "hirom" : "exhirom",
+            "--codec", compression.enabled ? compression.codec : "none",
+            "--json"
+        ]
+        if fitFirst { arguments.append("--fit-first") }
+        if let output {
+            arguments += ["--out", output.path]
+        } else {
+            arguments.append("--dry-run")
+        }
+        let resources = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources")
+        let tool = resources.appendingPathComponent("exomizer")
+        if FileManager.default.isExecutableFile(atPath: tool.path) {
+            arguments += ["--exomizer", tool.path]
+        }
+        let assembler = resources.appendingPathComponent("64tass")
+        if FileManager.default.isExecutableFile(atPath: assembler.path) {
+            arguments += ["--tass", assembler.path]
+        }
+        arguments.append("--")
+        arguments += songs.map { $0.url.path }
+
+        // Stdout carries only the JSON report. Warnings go to a temp file so a large amount of stderr cannot block the process.
+        let errorURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("sspb-\(UUID().uuidString).log")
+        FileManager.default.createFile(atPath: errorURL.path, contents: nil)
+        defer { try? FileManager.default.removeItem(at: errorURL) }
+
+        let stdout = Pipe()
+        let stderr = try FileHandle(forWritingTo: errorURL)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: python)
+        process.arguments = arguments
+        process.currentDirectoryURL = project
+        var environment = ProcessInfo.processInfo.environment
+        environment["PATH"] = "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin"
+        process.environment = environment
+        process.standardOutput = stdout
+        process.standardError = stderr
+
+        try process.run()
+        let data = stdout.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        try? stderr.close()
+
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        if let report = try? decoder.decode(StorageReport.self, from: data) {
+            if report.status == "error" {
+                throw BuildError(message: report.message ?? "build_rom.py failed.")
+            }
+            if report.status == "ok" || report.status == "too_many" {
+                return report
+            }
+        }
+
+        let text = (try? String(contentsOf: errorURL, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        throw BuildError(message: text.isEmpty ? "build_rom.py failed." : String(text.suffix(1200)))
+    }
+
+    private static func isSupportedPython(_ path: String) -> Bool {
+        guard FileManager.default.isExecutableFile(atPath: path) else { return false }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = ["-c", "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)"]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            process.waitUntilExit()
+            return process.terminationStatus == 0
+        } catch {
+            return false
+        }
+    }
+}

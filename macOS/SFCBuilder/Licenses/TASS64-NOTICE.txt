@@ -1,0 +1,21 @@
+64tass 1.60.3243 (bundled, unmodified)
+======================================
+
+SNES SPC Player Builder includes the 64tass 65816 assembler in
+Contents/Resources/64tass. The app runs it only to assemble SnesCubicPlayer's
+ROM code. It does not modify the assembler, and the ROMs it builds are not
+covered by 64tass's licence.
+
+Project:    https://tass64.sourceforge.net/
+Source:     https://downloads.sourceforge.net/project/tass64/source/64tass-1.60.3243-src.zip
+
+Licence
+-------
+64tass is licensed under GPL-2.0. Parts of it are under LGPL-2.0/2.1 and the
+my_getopt licence. The full texts are in this folder:
+
+    TASS64-LICENSE-GPL-2.0.txt
+    TASS64-LICENSE-LGPL-2.1.txt
+    TASS64-LICENSE-my_getopt.txt
+
+The complete corresponding source code is available from the Source link above.

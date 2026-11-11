@@ -1,0 +1,42 @@
+Exomizer 3.1.2 (bundled, unmodified)
+=====================================
+
+SNES SPC Player Builder includes the Exomizer 3.1.2 command-line compressor in
+Contents/Resources/exomizer. The app runs it only to pack song data and does
+not modify it. The compressed output is not covered by Exomizer's licence.
+
+Project:    https://bitbucket.org/magli143/exomizer/wiki/Home
+Source:     https://bitbucket.org/magli143/exomizer/wiki/downloads/exomizer-3.1.2.zip
+
+Licence
+-------
+Exomizer is licensed under:
+
+    Zlib AND GPL-3.0-or-later (with the Bison-exception-2.2)
+
+Files written by the Exomizer author use the zlib licence:
+
+    This software is provided 'as-is', without any express or implied warranty.
+    In no event will the authors be held liable for any damages arising from the
+    use of this software.
+
+    Permission is granted to anyone to use this software for any purpose,
+    including commercial applications, and to alter it and redistribute it
+    freely, subject to the following restrictions:
+
+    1. The origin of this software must not be misrepresented; you must not
+       claim that you wrote the original software. If you use this software in a
+       product, an acknowledgment in the product documentation would be
+       appreciated but is not required.
+    2. Altered source versions must be plainly marked as such, and must not be
+       misrepresented as being the original software.
+    3. This notice may not be removed or altered from any source distribution.
+
+Files contributed by others are licensed under the GNU General Public License,
+version 3 or later, with the Bison exception 2.2. The full GPL-3.0 text is at
+https://www.gnu.org/licenses/gpl-3.0.txt.
+
+Source offer
+------------
+The Exomizer source code is available from the Source link above. The matching
+source for the copy bundled here is the 3.1.2 release at that link.
