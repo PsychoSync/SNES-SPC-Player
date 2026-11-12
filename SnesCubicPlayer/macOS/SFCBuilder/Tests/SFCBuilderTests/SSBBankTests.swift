@@ -145,7 +145,7 @@ final class SSBBankTests: XCTestCase {
         if ROMBuilder.findProjectDirectory() != nil {
             let report = try ROMBuilder.estimate(
                 songs: playlist.songs, hirom: true,
-                compression: CompressionSettings(enabled: true)
+                compression: CompressionSettings(enabled: true), font: ROMBuilder.bundledOCPFont()
             )
             let used = try XCTUnwrap(report.romBytesUsed)
             let free = try XCTUnwrap(report.romBytesFree)

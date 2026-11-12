@@ -7,11 +7,10 @@ final class ROMBuilderCommandLineTests: XCTestCase {
     private let output = URL(fileURLWithPath: "/tmp/out.sfc")
 
     private func commandLine(hirom: Bool = true, compression: CompressionSettings = CompressionSettings(),
-                             player: PlayerKind = .standard, ocpFont: URL? = nil,
-                             output: URL? = nil) -> [String] {
+                             font: URL? = nil, output: URL? = nil) -> [String] {
         ROMBuilder.commandLine(project: project, songPaths: ["/spc/a.spc"], hirom: hirom,
-                               compression: compression, player: player, ocpFont: ocpFont,
-                               output: output, fitFirst: false, exomizer: "/bin/exomizer", tass: nil)
+                               compression: compression, font: font, output: output, fitFirst: false,
+                               exomizer: "/bin/exomizer", tass: nil)
     }
 
     private func value(after flag: String, in arguments: [String]) -> String? {
@@ -31,18 +30,17 @@ final class ROMBuilderCommandLineTests: XCTestCase {
         }
     }
 
-    func testExperimentalPlayerPassesFontAndForcesHiROM() {
-        let arguments = commandLine(hirom: false, player: .experimental, ocpFont: font, output: output)
+    func testFontIsPassedToBuilder() {
+        let arguments = commandLine(font: font, output: output)
         XCTAssertEqual(value(after: "--ocp-font", in: arguments), font.path)
-        XCTAssertEqual(value(after: "--mode", in: arguments), "hirom")
     }
 
-    func testStandardPlayerNeverPassesFont() {
-        let arguments = commandLine(player: .standard, ocpFont: font, output: output)
-        XCTAssertNil(value(after: "--ocp-font", in: arguments))
+    func testNoFontMeansNoFontFlag() {
+        XCTAssertNil(value(after: "--ocp-font", in: commandLine(output: output)))
     }
 
-    func testExHiROMIsUsedForStandardPlayer() {
+    func testHiROMAndExHiROMSelectMode() {
+        XCTAssertEqual(value(after: "--mode", in: commandLine(hirom: true)), "hirom")
         XCTAssertEqual(value(after: "--mode", in: commandLine(hirom: false)), "exhirom")
     }
 
@@ -51,10 +49,5 @@ final class ROMBuilderCommandLineTests: XCTestCase {
         XCTAssertTrue(arguments.contains("--dry-run"))
         XCTAssertFalse(arguments.contains("--out"))
         XCTAssertEqual(Array(arguments.suffix(2)), ["--", "/spc/a.spc"])
-    }
-
-    func testOutputFileNameFollowsPlayer() {
-        XCTAssertEqual(PlayerKind.standard.romFileName(for: .hirom), "SPCPlayer224_HiROM.sfc")
-        XCTAssertEqual(PlayerKind.experimental.romFileName(for: .hirom), "OCPExperimental_HiROM.sfc")
     }
 }

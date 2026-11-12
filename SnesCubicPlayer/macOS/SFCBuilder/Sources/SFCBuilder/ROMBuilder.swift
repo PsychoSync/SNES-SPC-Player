@@ -88,31 +88,24 @@ enum ROMBuilder {
 
     /// Blocking. Call from a background queue. Fails unless every song fits.
     static func build(songs: [Song], hirom: Bool, output: URL,
-                      compression: CompressionSettings = CompressionSettings(),
-                      player: PlayerKind = .standard, ocpFont: URL? = nil) throws {
+                      compression: CompressionSettings = CompressionSettings(), font: URL?) throws {
         let report = try run(songs: songs, hirom: hirom, output: output, compression: compression,
-                             player: player, ocpFont: ocpFont, fitFirst: false)
+                             font: font, fitFirst: false)
         guard report.fits else {
             throw BuildError(message: "Only \(report.songsIncluded ?? 0) of \(report.songsTotal ?? songs.count) songs fit in the ROM. Remove some songs and try again.")
         }
     }
 
     /// Blocking. Call from a background queue. Reports the songs that fit without writing a ROM.
-    static func estimate(songs: [Song], hirom: Bool, compression: CompressionSettings,
-                         player: PlayerKind = .standard, ocpFont: URL? = nil) throws -> StorageReport {
-        try run(songs: songs, hirom: hirom, output: nil, compression: compression,
-                player: player, ocpFont: ocpFont, fitFirst: true)
+    static func estimate(songs: [Song], hirom: Bool, compression: CompressionSettings, font: URL?) throws -> StorageReport {
+        try run(songs: songs, hirom: hirom, output: nil, compression: compression, font: font, fitFirst: true)
     }
 
     /// Returns the parsed report for "ok" and "too_many". Throws for errors and missing tools.
     private static func run(songs: [Song], hirom: Bool, output: URL?,
-                            compression: CompressionSettings, player: PlayerKind, ocpFont: URL?,
-                            fitFirst: Bool) throws -> StorageReport {
+                            compression: CompressionSettings, font: URL?, fitFirst: Bool) throws -> StorageReport {
         guard !songs.isEmpty else {
             throw BuildError(message: "Add at least one SPC file first.")
-        }
-        if output != nil, player == .experimental, ocpFont == nil {
-            throw BuildError(message: "The experimental player's font (font8x8.inc.c) was not found. Reinstall the app, or choose a copy under Settings.")
         }
         guard let project = findProjectDirectory() else {
             throw BuildError(message: "SnesCubicPlayer/tools/build_rom.py was not found. Keep the app inside the SNES-SPC-Player checkout.")
@@ -121,13 +114,26 @@ enum ROMBuilder {
             throw BuildError(message: "Python 3.10 or newer was not found.")
         }
 
+        // A real build turns a TrueType or OpenType font into a table in this folder. A dry run never reads the font.
+        let fontDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("sspb-font-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: fontDirectory) }
+        var fontTable = font
+        if output != nil {
+            guard let font else {
+                throw BuildError(message: "The 512×224 player's font was not found. Reinstall the app, or choose a font in Settings.")
+            }
+            try FileManager.default.createDirectory(at: fontDirectory, withIntermediateDirectories: true)
+            fontTable = try FontImport.tableFile(for: font, in: fontDirectory)
+        }
+
         // Exomizer and 64tass ship inside the app bundle. When they are missing, build_rom.py finds them on PATH.
         let resources = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources")
         let exomizer = resources.appendingPathComponent("exomizer")
         let assembler = resources.appendingPathComponent("64tass")
         let arguments = commandLine(
             project: project, songPaths: songs.map { $0.url.path }, hirom: hirom,
-            compression: compression, player: player, ocpFont: ocpFont, output: output, fitFirst: fitFirst,
+            compression: compression, font: fontTable, output: output, fitFirst: fitFirst,
             exomizer: FileManager.default.isExecutableFile(atPath: exomizer.path) ? exomizer.path : nil,
             tass: FileManager.default.isExecutableFile(atPath: assembler.path) ? assembler.path : nil)
 
@@ -172,18 +178,16 @@ enum ROMBuilder {
 
     /// The build_rom.py arguments for one run. Kept free of side effects so the options can be tested directly.
     static func commandLine(project: URL, songPaths: [String], hirom: Bool, compression: CompressionSettings,
-                            player: PlayerKind, ocpFont: URL?, output: URL?, fitFirst: Bool,
+                            font: URL?, output: URL?, fitFirst: Bool,
                             exomizer: String?, tass: String?) -> [String] {
-        let experimental = player == .experimental
         var arguments = [
             project.appendingPathComponent("tools/build_rom.py").path,
-            // The experimental player is HiROM only.
-            "--mode", hirom || experimental ? "hirom" : "exhirom",
+            "--mode", hirom ? "hirom" : "exhirom",
             "--codec", compression.romCodec,
             "--json"
         ]
-        if experimental, let ocpFont {
-            arguments += ["--ocp-font", ocpFont.path]
+        if let font {
+            arguments += ["--ocp-font", font.path]
         }
         if fitFirst { arguments.append("--fit-first") }
         if let output {

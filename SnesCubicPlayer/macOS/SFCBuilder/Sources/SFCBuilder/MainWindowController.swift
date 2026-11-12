@@ -10,7 +10,6 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
 
     private let hiromCheck = NSButton(checkboxWithTitle: "HiROM", target: nil, action: nil)
     private let exhiromCheck = NSButton(checkboxWithTitle: "ExHiROM", target: nil, action: nil)
-    private let playerCheck = NSButton(checkboxWithTitle: "Experimental 512×224 player", target: nil, action: nil)
     private let hiResCheck = NSButton(checkboxWithTitle: "Hi-res", target: nil, action: nil)
     private let compressionCheck = NSButton(checkboxWithTitle: "Use compression", target: nil, action: nil)
     private let packageCheck = NSButton(checkboxWithTitle: "Package all songs from same game in individual .ssb files", target: nil, action: nil)
@@ -59,7 +58,7 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
         root.onDrop = { [weak self] urls in self?.addSongs(urls) }
         window.contentView = root
 
-        for checkbox in [hiromCheck, exhiromCheck, playerCheck, compressionCheck, packageCheck] {
+        for checkbox in [hiromCheck, exhiromCheck, compressionCheck, packageCheck] {
             checkbox.target = self
             checkbox.action = #selector(optionChanged(_:))
         }
@@ -67,9 +66,8 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
         hiResCheck.isEnabled = false
 
         let optionsGrid = NSGridView(views: [
-            [hiromCheck, caption("4 MB. Most compatible with flash carts.")],
-            [exhiromCheck, caption("8 MB. Less compatible with some flash carts.")],
-            [playerCheck, caption("512×224 screen with OpenCubicPlayer's built-in font. HiROM only.")],
+            [hiromCheck, caption("4 MB. The 512×224 player.")],
+            [exhiromCheck, caption("Not available yet. The 512×224 player is HiROM only.")],
             [hiResCheck, caption("Not available yet. SnesCubicPlayer has no 448-line mode.")],
             [compressionCheck, caption("Choose the block codec in Settings: none, auto, LZSS or Exomizer.")]
         ])
@@ -181,8 +179,7 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
     private func syncOptions() {
         hiromCheck.state = model.romType == .hirom ? .on : .off
         exhiromCheck.state = model.romType == .exhirom ? .on : .off
-        exhiromCheck.isEnabled = model.player == .standard
-        playerCheck.state = model.player == .experimental ? .on : .off
+        exhiromCheck.isEnabled = false
         compressionCheck.state = model.compression.enabled ? .on : .off
         packageCheck.state = model.packageByGame ? .on : .off
     }
@@ -199,14 +196,12 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
         countLabel.stringValue = songs.isEmpty ? "" : "Analyzing storage…"
         let hirom = model.romType == .hirom
         let compression = model.compression
-        let player = model.player
         let font = model.activeOCPFont
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.estimateToken == token, !songs.isEmpty else { return }
             self.estimateQueue.async { [weak self] in
                 let result = Result {
-                    try ROMBuilder.estimate(songs: songs, hirom: hirom, compression: compression,
-                                            player: player, ocpFont: font)
+                    try ROMBuilder.estimate(songs: songs, hirom: hirom, compression: compression, font: font)
                 }
                 DispatchQueue.main.async {
                     guard let self, self.estimateToken == token else { return }
@@ -258,14 +253,6 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
             let previous = model.romType
             model.setRomType(sender === exhiromCheck ? .exhirom : .hirom)
             fitAfterOptionChange(revert: { [weak self] in self?.model.setRomType(previous) })
-        } else if sender === playerCheck {
-            let previousPlayer = model.player
-            let previousType = model.romType
-            model.setPlayer(playerCheck.state == .on ? .experimental : .standard)
-            fitAfterOptionChange(revert: { [weak self] in
-                self?.model.setPlayer(previousPlayer)
-                self?.model.setRomType(previousType)
-            })
         } else if sender === compressionCheck {
             let previous = model.compression
             var settings = model.compression
@@ -349,9 +336,9 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
     @objc private func buildTapped() {
         let songs = model.playlist.songs
         guard !songs.isEmpty else { return }
-        if model.player == .experimental, model.activeOCPFont == nil {
+        if model.activeOCPFont == nil {
             Alerts.showError(title: "Font missing",
-                             message: "The experimental player's font (font8x8.inc.c) is missing from the app. Reinstall the app, or choose a copy under Settings > Experimental player.",
+                             message: "The 512×224 player's font is missing from the app. Reinstall the app, or choose a font under Settings > Font.",
                              in: window)
             return
         }
@@ -363,7 +350,7 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
     }
 
     private var romFileName: String {
-        model.player.romFileName(for: model.romType)
+        model.romFileName
     }
 
     /// Builds the ROM straight from the list, which already fits the chosen ROM.
@@ -466,15 +453,13 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
     private func startBuild(songs: [Song], output: URL) {
         let hirom = model.romType == .hirom
         let compression = model.compression
-        let player = model.player
         let font = model.activeOCPFont
         let typeName = model.romType.name
         isBuilding = true
         updateBuildButton()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result = Result {
-                try ROMBuilder.build(songs: songs, hirom: hirom, output: output, compression: compression,
-                                     player: player, ocpFont: font)
+                try ROMBuilder.build(songs: songs, hirom: hirom, output: output, compression: compression, font: font)
             }
             DispatchQueue.main.async {
                 self?.finishBuild(result, songCount: songs.count, typeName: typeName, output: output)

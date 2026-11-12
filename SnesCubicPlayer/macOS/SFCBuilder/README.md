@@ -19,8 +19,8 @@ The app runs `tools/build_rom.py` in the `SnesCubicPlayer` folder that contains 
 
 ## Use
 
-- **ROM options**: Standard player (SnesCubicPlayer) or the experimental 512×224 player. HiROM (4 MB, most compatible, default) or ExHiROM (8 MB, less compatible with flash carts; standard player only). Hi-res is shown but disabled, because SnesCubicPlayer has no 448-line mode yet.
-- **Experimental 512×224 player**: a 512×224 screen, using the OpenCubicPlayer font included in the app (see Notes).
+- **ROM options**: the app builds the 512×224 player. HiROM (4 MB) is the only option for now, because the 512×224 player is HiROM only. ExHiROM is shown but disabled. Hi-res is shown but disabled, because SnesCubicPlayer has no 448-line mode yet.
+- **Font**: **Settings > Font** replaces the player's 8×8 font. The built-in font is OpenCubicPlayer's `font8x8.inc.c`. Choose a TrueType (`.ttf`) or OpenType (`.otf`) font, or a `font8x8.inc.c` table. Outline fonts are drawn at 8 pixels without antialiasing, centred in each cell, in CP437 layout. Pixel fonts designed for 8 pixels look sharpest, and characters a font lacks show as blank. The app converts the font when you build. **Use built-in** goes back to the OpenCubicPlayer font. Collections (`.ttc`) are not supported.
 - **Space**: the ROM is limited by its byte capacity, not a song count. The window shows the free space. A song is added only if the ROM can still hold it.
 - **Drag .spc or .ssb files onto the window** to add them. If the songs do not fit, the first ones that fit are kept and the rest are reported. Switching ROM types never deletes songs.
 - **Package all songs from same game** ignores ROM space when adding songs. Build writes one `.ssb` per game for the whole list, then asks before building a ROM from the songs that fit (Cancel or Build). If no song fits, only the `.ssb` files are written.
@@ -42,7 +42,7 @@ The app runs `tools/build_rom.py` in the `SnesCubicPlayer` folder that contains 
 
 **Settings** (Command-comma) chooses the block codec for the ROM:
 
-- **None**: every block is stored as it is. This is the largest ROM, but a song loads without any decoding, so preloads are fast. It is the default, and it is what the experimental player's build uses.
+- **None**: every block is stored as it is. This is the largest ROM, but a song loads without any decoding, so preloads are fast. It is the default, and it is what the 512×224 player's build uses.
 - **Auto**: each block is stored in whichever form is smallest (raw, LZSS or Exomizer).
 - **LZSS**: built in, fast to decode.
 - **Exomizer** (bundled, usually smaller, slower to build and load).

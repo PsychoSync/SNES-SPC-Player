@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 final class SettingsWindowController: NSWindowController {
     private let model: AppModel
@@ -8,7 +9,7 @@ final class SettingsWindowController: NSWindowController {
     private let alwaysUse = NSButton(checkboxWithTitle: "Always use these settings", target: nil, action: nil)
     private let spcFolderLabel = NSTextField(labelWithString: "")
     private let saveFolderLabel = NSTextField(labelWithString: "")
-    private let ocpFontLabel = NSTextField(labelWithString: "")
+    private let fontLabel = NSTextField(labelWithString: "")
 
     init(model: AppModel) {
         self.model = model
@@ -51,15 +52,15 @@ final class SettingsWindowController: NSWindowController {
         folderHelp.preferredMaxLayoutWidth = 480
         let foldersSection = makeSection("Files", views: [spcRow, saveRow, folderHelp])
 
-        let fontChoose = NSButton(title: "Choose…", target: self, action: #selector(chooseOCPFont))
-        let fontClear = NSButton(title: "Use built-in", target: self, action: #selector(clearOCPFont))
-        let fontRow = makeRow(label: "OpenCubicPlayer font:", value: ocpFontLabel, buttons: [fontChoose, fontClear])
+        let fontChoose = NSButton(title: "Choose…", target: self, action: #selector(chooseFont))
+        let fontClear = NSButton(title: "Use built-in", target: self, action: #selector(clearFont))
+        let fontRow = makeRow(label: "Player font:", value: fontLabel, buttons: [fontChoose, fontClear])
         let fontHelp = NSTextField(wrappingLabelWithString:
-            "The experimental 512×224 player draws its text with font8x8.inc.c from mywave82/opencubicplayer (GPL-2.0). The app includes that font, so it works without any setup. Choose a different copy only to override it, and Use built-in to go back.")
+            "The 512×224 player draws its text with an 8×8 font. The built-in font is font8x8.inc.c from mywave82/opencubicplayer (GPL-2.0). Choose another font to replace it: a TrueType (.ttf) or OpenType (.otf) font, drawn at 8 pixels without antialiasing, or a font8x8.inc.c table. Pixel fonts designed for 8 pixels look sharpest. Characters a font lacks show as blank. Use built-in goes back to the built-in font.")
         fontHelp.preferredMaxLayoutWidth = 480
-        let experimentalSection = makeSection("Experimental player", views: [fontRow, fontHelp])
+        let fontSection = makeSection("Font", views: [fontRow, fontHelp])
 
-        let stack = NSStackView(views: [compressionSection, foldersSection, experimentalSection])
+        let stack = NSStackView(views: [compressionSection, foldersSection, fontSection])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 22
@@ -73,7 +74,7 @@ final class SettingsWindowController: NSWindowController {
                 stack.topAnchor.constraint(equalTo: content.topAnchor),
             ])
         }
-        for section in [compressionSection, foldersSection, experimentalSection] {
+        for section in [compressionSection, foldersSection, fontSection] {
             section.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -40).isActive = true
         }
     }
@@ -115,7 +116,9 @@ final class SettingsWindowController: NSWindowController {
     private func refreshFolders() {
         spcFolderLabel.stringValue = model.defaultSPCFolder?.path ?? "Home folder"
         saveFolderLabel.stringValue = model.saveFolder?.path ?? "Ask every time"
-        ocpFontLabel.stringValue = model.ocpFont?.path ?? "Built in (OpenCubicPlayer, GPL-2.0)"
+        // A replacement that is no longer on disk is shown as the built-in font, which is what gets used.
+        fontLabel.stringValue = model.ocpFont.flatMap { model.activeOCPFont == $0 ? $0.path : nil }
+            ?? "Built in (OpenCubicPlayer, GPL-2.0)"
     }
 
     @objc private func compressionChanged() {
@@ -151,23 +154,30 @@ final class SettingsWindowController: NSWindowController {
         refreshFolders()
     }
 
-    @objc private func chooseOCPFont() {
+    @objc private func chooseFont() {
         let panel = NSOpenPanel()
-        panel.title = "Choose the OpenCubicPlayer font"
-        panel.message = "Choose font8x8.inc.c from mywave82/opencubicplayer."
+        panel.title = "Choose the player font"
+        panel.message = "Choose a TrueType (.ttf) or OpenType (.otf) font, or a font8x8.inc.c table."
         panel.prompt = "Choose"
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [FontImport.tableExtension, "ttf", "otf"].compactMap { UTType(filenameExtension: $0) }
         guard let window else { return }
         panel.beginSheetModal(for: window) { [weak self] response in
-            guard response == .OK, let url = panel.url else { return }
-            self?.model.ocpFont = url
-            self?.refreshFolders()
+            guard response == .OK, let url = panel.url, let self else { return }
+            do {
+                try FontImport.validate(url)
+            } catch {
+                Alerts.showError(title: "This font cannot be used", message: error.localizedDescription, in: self.window)
+                return
+            }
+            self.model.ocpFont = url
+            self.refreshFolders()
         }
     }
 
-    @objc private func clearOCPFont() {
+    @objc private func clearFont() {
         model.ocpFont = nil
         refreshFolders()
     }

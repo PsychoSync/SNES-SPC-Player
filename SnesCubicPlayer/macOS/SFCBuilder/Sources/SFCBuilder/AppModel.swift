@@ -9,19 +9,6 @@ enum RomType {
     var megabytes: Int { self == .hirom ? 4 : 8 }
 }
 
-/// Player builds. The standard player is SnesCubicPlayer. The experimental player draws a 512x224 screen
-/// with OpenCubicPlayer's font and is only built in HiROM.
-enum PlayerKind: Equatable {
-    case standard
-    case experimental
-
-    var name: String { self == .standard ? "SnesCubicPlayer" : "512x224 experimental player" }
-    /// Output file name, matching the names build_rom.py chooses when no --out is given.
-    func romFileName(for type: RomType) -> String {
-        self == .standard ? "SPCPlayer224_\(type.name).sfc" : "OCPExperimental_\(type.name).sfc"
-    }
-}
-
 /// Block codecs accepted by build_rom.py --codec. "none" stores every block raw: the largest ROM, but a song
 /// loads without decoding. "auto" picks the smallest encoding for each block.
 struct CompressionSettings: Equatable {
@@ -40,10 +27,12 @@ struct CompressionSettings: Equatable {
 final class AppModel {
     let playlist = Playlist()
     private(set) var romType: RomType = .hirom
-    private(set) var player: PlayerKind = .standard
-    /// The experimental player's font: the user's override if one is set, otherwise the copy bundled with the app.
-    var activeOCPFont: URL? { ocpFont ?? ROMBuilder.bundledOCPFont() }
-    /// The experimental player's font, chosen in Settings. Nil uses the bundled copy.
+    /// The 512x224 player's 8x8 font: the user's replacement if it still exists, otherwise the built-in copy.
+    var activeOCPFont: URL? {
+        if let ocpFont, FileManager.default.fileExists(atPath: ocpFont.path) { return ocpFont }
+        return ROMBuilder.bundledOCPFont()
+    }
+    /// The font chosen in Settings. Nil uses the built-in copy.
     var ocpFont: URL? {
         didSet { Self.store(ocpFont, forKey: Keys.ocpFont) }
     }
@@ -120,22 +109,16 @@ final class AppModel {
         onOptionsChanged?()
     }
 
-    /// The experimental player is HiROM only, so choosing it moves an ExHiROM build to HiROM.
-    func setPlayer(_ kind: PlayerKind) {
-        player = kind
-        if kind == .experimental { romType = .hirom }
-        onOptionsChanged?()
-    }
+    /// The output file name, matching the name build_rom.py uses for the 512x224 player.
+    var romFileName: String { "OCPExperimental_\(romType.name).sfc" }
 
     /// Whether the songs fit the ROM built with the current options.
     var romFitTest: Playlist.FitTest {
         let hirom = romType == .hirom
         let options = compression
-        let kind = player
         let font = activeOCPFont
         return { songs in
-            try ROMBuilder.estimate(songs: songs, hirom: hirom, compression: options,
-                                    player: kind, ocpFont: font).fits
+            try ROMBuilder.estimate(songs: songs, hirom: hirom, compression: options, font: font).fits
         }
     }
 

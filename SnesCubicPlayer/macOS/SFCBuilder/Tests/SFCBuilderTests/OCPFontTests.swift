@@ -11,11 +11,15 @@ final class OCPFontTests: XCTestCase {
     func testChosenFontOverridesBundledFont() throws {
         let model = AppModel()
         let bundled = try XCTUnwrap(model.activeOCPFont)
-        let chosen = URL(fileURLWithPath: "/tmp/my-font8x8.inc.c")
+        let chosen = FileManager.default.temporaryDirectory.appendingPathComponent("my-font-\(UUID().uuidString).c")
+        try "unsigned char plFont88[256][8] = {}".write(to: chosen, atomically: true, encoding: .utf8)
+        defer {
+            model.ocpFont = nil
+            try? FileManager.default.removeItem(at: chosen)
+        }
         model.ocpFont = chosen
-        defer { model.ocpFont = nil }
         XCTAssertEqual(model.activeOCPFont, chosen)
-        model.ocpFont = nil
-        XCTAssertEqual(model.activeOCPFont, bundled)
+        try FileManager.default.removeItem(at: chosen)
+        XCTAssertEqual(model.activeOCPFont, bundled, "a replacement that was deleted falls back to the built-in font")
     }
 }
