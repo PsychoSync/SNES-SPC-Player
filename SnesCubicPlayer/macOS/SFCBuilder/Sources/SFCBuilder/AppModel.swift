@@ -41,7 +41,9 @@ final class AppModel {
     let playlist = Playlist()
     private(set) var romType: RomType = .hirom
     private(set) var player: PlayerKind = .standard
-    /// The experimental player's font, font8x8.inc.c from OpenCubicPlayer. Not bundled with the app.
+    /// The experimental player's font: the user's override if one is set, otherwise the copy bundled with the app.
+    var activeOCPFont: URL? { ocpFont ?? ROMBuilder.bundledOCPFont() }
+    /// The experimental player's font, chosen in Settings. Nil uses the bundled copy.
     var ocpFont: URL? {
         didSet { Self.store(ocpFont, forKey: Keys.ocpFont) }
     }
@@ -130,7 +132,7 @@ final class AppModel {
         let hirom = romType == .hirom
         let options = compression
         let kind = player
-        let font = ocpFont
+        let font = activeOCPFont
         return { songs in
             try ROMBuilder.estimate(songs: songs, hirom: hirom, compression: options,
                                     player: kind, ocpFont: font).fits

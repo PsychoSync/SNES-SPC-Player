@@ -28,6 +28,15 @@ enum ROMBuilder {
         FileManager.default.fileExists(atPath: directory.appendingPathComponent("tools/build_rom.py").path)
     }
 
+    /// The OpenCubicPlayer font shipped in the app bundle. Running from a checkout uses the copy in assets/fonts.
+    static func bundledOCPFont() -> URL? {
+        if let url = Bundle.main.url(forResource: "font8x8.inc", withExtension: "c") {
+            return url
+        }
+        let checkout = findProjectDirectory()?.appendingPathComponent("assets/fonts/font8x8.inc.c")
+        return checkout.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+    }
+
     private static let pythonCandidates = ["/usr/local/bin/python3", "/opt/homebrew/bin/python3", "/usr/bin/python3"]
 
     struct BuildError: LocalizedError {
@@ -103,7 +112,7 @@ enum ROMBuilder {
             throw BuildError(message: "Add at least one SPC file first.")
         }
         if output != nil, player == .experimental, ocpFont == nil {
-            throw BuildError(message: "The experimental player needs the OpenCubicPlayer font8x8.inc.c. Choose it in Settings first.")
+            throw BuildError(message: "The experimental player's font (font8x8.inc.c) was not found. Reinstall the app, or choose a copy under Settings.")
         }
         guard let project = findProjectDirectory() else {
             throw BuildError(message: "SnesCubicPlayer/tools/build_rom.py was not found. Keep the app inside the SNES-SPC-Player checkout.")

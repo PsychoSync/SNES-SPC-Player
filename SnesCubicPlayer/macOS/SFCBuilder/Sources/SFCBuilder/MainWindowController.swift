@@ -69,7 +69,7 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
         let optionsGrid = NSGridView(views: [
             [hiromCheck, caption("4 MB. Most compatible with flash carts.")],
             [exhiromCheck, caption("8 MB. Less compatible with some flash carts.")],
-            [playerCheck, caption("512×224 screen with OpenCubicPlayer's font. Needs the font in Settings. HiROM only.")],
+            [playerCheck, caption("512×224 screen with OpenCubicPlayer's built-in font. HiROM only.")],
             [hiResCheck, caption("Not available yet. SnesCubicPlayer has no 448-line mode.")],
             [compressionCheck, caption("Choose the block codec in Settings: none, auto, LZSS or Exomizer.")]
         ])
@@ -200,7 +200,7 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
         let hirom = model.romType == .hirom
         let compression = model.compression
         let player = model.player
-        let font = model.ocpFont
+        let font = model.activeOCPFont
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.estimateToken == token, !songs.isEmpty else { return }
             self.estimateQueue.async { [weak self] in
@@ -262,8 +262,6 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
             let previousPlayer = model.player
             let previousType = model.romType
             model.setPlayer(playerCheck.state == .on ? .experimental : .standard)
-            // The experimental player needs the font, so open Settings where it is chosen.
-            if model.player == .experimental, model.ocpFont == nil { showSettings() }
             fitAfterOptionChange(revert: { [weak self] in
                 self?.model.setPlayer(previousPlayer)
                 self?.model.setRomType(previousType)
@@ -351,9 +349,9 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
     @objc private func buildTapped() {
         let songs = model.playlist.songs
         guard !songs.isEmpty else { return }
-        if model.player == .experimental, model.ocpFont == nil {
-            Alerts.showError(title: "Font needed",
-                             message: "The experimental player needs OpenCubicPlayer's font8x8.inc.c. Choose it under Settings > Experimental player.",
+        if model.player == .experimental, model.activeOCPFont == nil {
+            Alerts.showError(title: "Font missing",
+                             message: "The experimental player's font (font8x8.inc.c) is missing from the app. Reinstall the app, or choose a copy under Settings > Experimental player.",
                              in: window)
             return
         }
@@ -469,7 +467,7 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
         let hirom = model.romType == .hirom
         let compression = model.compression
         let player = model.player
-        let font = model.ocpFont
+        let font = model.activeOCPFont
         let typeName = model.romType.name
         isBuilding = true
         updateBuildButton()

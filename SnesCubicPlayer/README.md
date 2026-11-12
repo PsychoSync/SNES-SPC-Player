@@ -181,11 +181,14 @@ or noise voices, and the band levels are estimates. Songs whose driver cannot
 be hooked still play, but their bars stay empty. The hook needs a run of at
 least 64 zero bytes in the SPC RAM image outside the echo buffer.
 
-Build the experimental player with an OpenCubicPlayer `font8x8.inc.c`:
+Build the experimental player with the bundled OpenCubicPlayer font
+(`assets/fonts/font8x8.inc.c`, GPL-2.0, see `assets/fonts/OpenCubicPlayer-NOTICE.txt`):
 
 ```
-make ocp-rom SPC_DIR=/path/to/spcs OCP_FONT=/path/to/font8x8.inc.c
+make ocp-rom SPC_DIR=/path/to/spcs
 ```
+
+Set `OCP_FONT=/path/to/other/font8x8.inc.c` to use a different copy.
 
 Its headless boot/skip check can be run with:
 

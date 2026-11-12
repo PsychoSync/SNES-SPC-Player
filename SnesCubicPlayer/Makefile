@@ -2,7 +2,7 @@ MODE ?= hirom
 SPC_DIR ?=
 OUT ?= build/SnesCubicPlayer_$(if $(filter exhirom,$(MODE)),ExHiROM,HiROM).sfc
 OCP_OUT ?= build/OCPExperimental_HiROM.sfc
-OCP_FONT ?=
+OCP_FONT ?= assets/fonts/font8x8.inc.c
 PYTHON ?= python3
 
 .PHONY: test rom ocp-rom mesen clean
@@ -16,11 +16,11 @@ rom:
 	mkdir -p build
 	$(PYTHON) tools/build_rom.py "$(SPC_DIR)" --mode $(MODE) --fit-first --out "$(OUT)"
 
-# Experimental OCP-style ROM. Needs OCP_FONT=/path/to/font8x8.inc.c (from mywave82/opencubicplayer).
+# Experimental OCP-style ROM. Uses the bundled OpenCubicPlayer font unless OCP_FONT points elsewhere.
 # Blocks are stored raw (--codec none, about 2.6 MB): a preload only copies data, so
 # the player never stalls while the next song is staged. Compressed blocks decode slowly.
 ocp-rom:
-	@test -n "$(SPC_DIR)" -a -n "$(OCP_FONT)" || (echo "Set SPC_DIR=/path/to/spcs OCP_FONT=/path/to/font8x8.inc.c" && exit 1)
+	@test -n "$(SPC_DIR)" || (echo "Set SPC_DIR=/path/to/spcs" && exit 1)
 	mkdir -p build
 	$(PYTHON) tools/build_rom.py "$(SPC_DIR)" --mode hirom --fit-first --codec none --ocp-font "$(OCP_FONT)" --out "$(OCP_OUT)"
 

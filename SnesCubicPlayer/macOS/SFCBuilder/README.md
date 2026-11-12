@@ -20,7 +20,7 @@ The app runs `tools/build_rom.py` in the `SnesCubicPlayer` folder that contains 
 ## Use
 
 - **ROM options**: Standard player (SnesCubicPlayer) or the experimental 512×224 player. HiROM (4 MB, most compatible, default) or ExHiROM (8 MB, less compatible with flash carts; standard player only). Hi-res is shown but disabled, because SnesCubicPlayer has no 448-line mode yet.
-- **Experimental 512×224 player**: draws its text with OpenCubicPlayer's `font8x8.inc.c`. The font is not included, so choose your copy under **Settings > Experimental player**. The experimental player is HiROM only and the build stops with a message if no font is chosen. Output is named `OCPExperimental_HiROM.sfc`.
+- **Experimental 512×224 player**: a 512×224 screen, using the OpenCubicPlayer font included in the app (see Notes).
 - **Space**: the ROM is limited by its byte capacity, not a song count. The window shows the free space. A song is added only if the ROM can still hold it.
 - **Drag .spc or .ssb files onto the window** to add them. If the songs do not fit, the first ones that fit are kept and the rest are reported. Switching ROM types never deletes songs.
 - **Package all songs from same game** ignores ROM space when adding songs. Build writes one `.ssb` per game for the whole list, then asks before building a ROM from the songs that fit (Cancel or Build). If no song fits, only the `.ssb` files are written.
@@ -75,7 +75,7 @@ The Mesen script runs the track-switch test. Nothing here tests real hardware.
 
 ## Notes
 
-- `.spc` files and built ROMs are copyrighted or generated output. Do not commit them. `.gitignore` covers `*.spc`, `*.sfc`, and `*.smc`.
+- The OpenCubicPlayer font `font8x8.inc.c` (`plFont88`) is taken unmodified from [mywave82/opencubicplayer](https://github.com/mywave82/opencubicplayer) `stuff/font8x8.inc.c`, under GPL-2.0. The licence text is in `Licenses/OpenCubicPlayer-GPL-2.0.txt` and the source link is in `Licenses/OpenCubicPlayer-NOTICE.txt`, both copied by `make app`.
 - Playback uses [Game_Music_Emu](https://bitbucket.org/mpyne/game-music-emu/) (LGPL), vendored in `Sources/CGme`. See `Sources/CGme/LICENSE-GME.txt`.
 - Exomizer 3.1.2 is bundled unmodified in the app for song packing (Zlib AND GPL-3.0-or-later with Bison exception). Its notice and source link are in `Licenses/EXOMIZER-NOTICE.txt`, which `make app` copies into `Contents/Resources/Licenses/`.
 - 64tass 1.60.3243 is bundled unmodified to assemble the ROM (GPL-2.0, with LGPL-2.0/2.1 and my_getopt parts). Its notice, source link, and licence texts are in `Licenses/TASS64-NOTICE.txt` and `Licenses/TASS64-LICENSE-*.txt`, copied by `make app`.

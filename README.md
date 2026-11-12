@@ -10,7 +10,7 @@ Smaller songs, more songs per ROM
 - Smart block compression: Song data is split into 1 KB blocks. Each block uses the best of raw, LZSS, Exomizer, or zero-fill. Blocks that wouldn't shrink stay uncompressed.
 - Empty-space elimination: Unused memory costs almost nothing in the ROM.
 - Choice of codec: In Settings (Cmd-,) pick None (raw, fastest preloads), Auto, LZSS or Exomizer.
-- Experimental 512×224 player: Build the OpenCubicPlayer-style player. It needs your copy of OpenCubicPlayer's `font8x8.inc.c`, chosen in Settings.
+- Experimental 512×224 player: build the OpenCubicPlayer-style player (HiROM only). The OpenCubicPlayer font is included in the app.
 - Byte-based capacity meter: The builder shows exactly how much ROM space is left, not a guessed song count.
 - Built-in SPC inspector: Shows a full report for any song: sample map, hashes, and checks on the sound-chip state.
 

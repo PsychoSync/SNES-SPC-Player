@@ -52,10 +52,10 @@ final class SettingsWindowController: NSWindowController {
         let foldersSection = makeSection("Files", views: [spcRow, saveRow, folderHelp])
 
         let fontChoose = NSButton(title: "Choose…", target: self, action: #selector(chooseOCPFont))
-        let fontClear = NSButton(title: "Clear", target: self, action: #selector(clearOCPFont))
+        let fontClear = NSButton(title: "Use built-in", target: self, action: #selector(clearOCPFont))
         let fontRow = makeRow(label: "OpenCubicPlayer font:", value: ocpFontLabel, buttons: [fontChoose, fontClear])
         let fontHelp = NSTextField(wrappingLabelWithString:
-            "The experimental 512×224 player draws its text with font8x8.inc.c from mywave82/opencubicplayer. The font is not included in this app, so choose your copy here.")
+            "The experimental 512×224 player draws its text with font8x8.inc.c from mywave82/opencubicplayer (GPL-2.0). The app includes that font, so it works without any setup. Choose a different copy only to override it, and Use built-in to go back.")
         fontHelp.preferredMaxLayoutWidth = 480
         let experimentalSection = makeSection("Experimental player", views: [fontRow, fontHelp])
 
@@ -115,7 +115,7 @@ final class SettingsWindowController: NSWindowController {
     private func refreshFolders() {
         spcFolderLabel.stringValue = model.defaultSPCFolder?.path ?? "Home folder"
         saveFolderLabel.stringValue = model.saveFolder?.path ?? "Ask every time"
-        ocpFontLabel.stringValue = model.ocpFont?.path ?? "Not chosen"
+        ocpFontLabel.stringValue = model.ocpFont?.path ?? "Built in (OpenCubicPlayer, GPL-2.0)"
     }
 
     @objc private func compressionChanged() {

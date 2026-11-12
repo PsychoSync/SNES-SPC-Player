@@ -1,0 +1,10 @@
+font8x8.inc.c
+
+The 8x8 bitmap font used by the experimental 512x224 player (plFont88) is taken
+unmodified from stuff/font8x8.inc.c in the OpenCubicPlayer project:
+
+    https://github.com/mywave82/opencubicplayer
+
+OpenCubicPlayer is licensed under the GNU General Public License, version 2.
+The licence text is in OpenCubicPlayer-GPL-2.0.txt in this folder. The
+corresponding source is the file above at the upstream repository.
