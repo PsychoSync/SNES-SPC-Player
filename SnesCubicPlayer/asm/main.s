@@ -7,6 +7,10 @@
         .cpu    "65816"
         .include "defs.inc"
 
+LAST_CUR        = $035A         ; 16-bit: cursor seen by prefetch_tick
+STILL_T         = $035C         ; 16-bit: frames the cursor has been still
+PF_SETTLE       = 30            ; frames the cursor must rest before prefetching
+
         * = $8000
 
         .include "spc_transplant.s"
@@ -113,8 +117,10 @@ init_state:
         stz     CT_BACK
         stz     FRAME_CNT
         stz     CUR_CYC
+        stz     STILL_T
         lda     #$FFFF
         sta     PF_IDX
+        sta     LAST_CUR
         sep     #$20
         .as
         stz     REP_CNT
@@ -1528,7 +1534,7 @@ ps_exo:
         sta     EXO_DST+1
         lda     BLK_DST+2
         sta     EXO_DST+2
-        jsr     exo_decrunch
+        jsr     exo_decode_block
         jmp     ps_advance
 
 ps_to_wram:
@@ -1608,6 +1614,7 @@ ps_no_poke:
         sta     PLAYING
         sta     PF_IDX
         lda     NEW_HOOK
+        and     #$0001                  ; bit 1 (DSP exchange) is only used by the experimental player
         sta     HOOK_LIVE
         sep     #$20
         .as
@@ -1693,6 +1700,22 @@ prefetch_tick:
         rep     #$30
         .al
         .xl
+        lda     CURSOR
+        cmp     LAST_CUR
+        beq     pt_still
+        sta     LAST_CUR
+        stz     STILL_T
+        plp
+        rts
+pt_still:
+        lda     STILL_T
+        cmp     #PF_SETTLE
+        bcs     pt_settled
+        inc     a
+        sta     STILL_T
+        plp
+        rts
+pt_settled:
         sep     #$20
         .as
         lda     LD_ACTIVE

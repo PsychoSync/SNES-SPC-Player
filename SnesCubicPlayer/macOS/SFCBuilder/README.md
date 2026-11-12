@@ -11,7 +11,7 @@ make run      # build and open it
 make clean
 ```
 
-The app runs `SnesCubicPlayer/tools/build_rom.py` in the project. It needs Python 3.10 or newer on the system. `64tass` and `exomizer` are bundled inside the app, so they do not need to be on the PATH. The project folder is found by searching up from the app bundle and the current directory, then `~/SNES-SPC-Player`.
+The app runs `tools/build_rom.py` in the `SnesCubicPlayer` folder that contains it. The app lives in `SnesCubicPlayer/macOS/SFCBuilder`, so the project is found by searching up from the app bundle and the current directory, then `~/SNES-SPC-Player`. It needs Python 3.10 or newer on the system. `64tass` and `exomizer` are bundled inside the app, so they do not need to be on the PATH.
 
 `make app` bundles `exomizer` and `64tass` with their licence notices. Both are universal (arm64 and x86_64), so the app runs natively on Apple silicon and Intel Macs. `make app` stops with an error if either tool is missing or lacks an arm64 or x86_64 slice. Homebrew on Intel installs x86_64-only copies, so point the build at universal copies with `make EXOMIZER_SRC=... TASS_SRC=...`.
 
@@ -19,7 +19,8 @@ The app runs `SnesCubicPlayer/tools/build_rom.py` in the project. It needs Pytho
 
 ## Use
 
-- **ROM options**: HiROM (4 MB, most compatible, default) or ExHiROM (8 MB, less compatible with flash carts). Hi-res is shown but disabled, because SnesCubicPlayer has no 448-line mode yet.
+- **ROM options**: Standard player (SnesCubicPlayer) or the experimental 512×224 player. HiROM (4 MB, most compatible, default) or ExHiROM (8 MB, less compatible with flash carts; standard player only). Hi-res is shown but disabled, because SnesCubicPlayer has no 448-line mode yet.
+- **Experimental 512×224 player**: draws its text with OpenCubicPlayer's `font8x8.inc.c`. The font is not included, so choose your copy under **Settings > Experimental player**. The experimental player is HiROM only and the build stops with a message if no font is chosen. Output is named `OCPExperimental_HiROM.sfc`.
 - **Space**: the ROM is limited by its byte capacity, not a song count. The window shows the free space. A song is added only if the ROM can still hold it.
 - **Drag .spc or .ssb files onto the window** to add them. If the songs do not fit, the first ones that fit are kept and the rest are reported. Switching ROM types never deletes songs.
 - **Package all songs from same game** ignores ROM space when adding songs. Build writes one `.ssb` per game for the whole list, then asks before building a ROM from the songs that fit (Cancel or Build). If no song fits, only the `.ssb` files are written.
@@ -39,9 +40,14 @@ The app runs `SnesCubicPlayer/tools/build_rom.py` in the project. It needs Pytho
 
 ## Compression
 
-**Use compression** in Settings (Command-comma) selects the ROM codec: **LZSS**
-(built in, fast) or **Exomizer** (bundled, usually smaller, slower to build and load).
-With compression off, the ROM stores raw data.
+**Settings** (Command-comma) chooses the block codec for the ROM:
+
+- **None**: every block is stored as it is. This is the largest ROM, but a song loads without any decoding, so preloads are fast. It is the default, and it is what the experimental player's build uses.
+- **Auto**: each block is stored in whichever form is smallest (raw, LZSS or Exomizer).
+- **LZSS**: built in, fast to decode.
+- **Exomizer** (bundled, usually smaller, slower to build and load).
+
+The **Use compression** checkbox in the main window is on for any codec other than None. Choosing None in Settings turns it off, and the last compressed codec is kept for when it is turned on again.
 
 Each song is split into 1 KB blocks: its 64 KB APU RAM and 128-byte DSP block give
 65 blocks. Every block is stored as zero, raw, LZSS, or Exomizer. Identical blocks
@@ -60,11 +66,10 @@ assets are included in tests.
 ## Tests
 
 ```sh
-cd ../../SnesCubicPlayer
-make test          # Python unit tests (codec, ROM map, driver hook)
+make test          # Python unit tests (codec, ROM map, driver hook); run from SnesCubicPlayer
 ```
 
-Run `swift test` in this folder for the `.ssb` reader, malformed maps, timing and
+Run `swift test` in this folder for the argument building, the `.ssb` reader, malformed maps, timing and
 partial-bank imports. Hardware checks require Mesen (`make mesen MESEN=... ROM=...`).
 The Mesen script runs the track-switch test. Nothing here tests real hardware.
 

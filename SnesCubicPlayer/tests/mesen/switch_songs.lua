@@ -67,7 +67,14 @@ emu.addEventCallback(function()
     phaseFrame = phaseFrame + 1
 
     if phase == "boot" then
-        if phaseFrame > 40 then advance("press_a_boot") end
+        local state = emu.getState()
+        if phaseFrame > 40 and not state["ppu.forcedBlank"]
+            and state["ppu.layers[0].chrAddress"] == 0 then
+            advance("press_a_boot")
+        elseif phaseFrame > MAX_WAIT then
+            report("CUBIC_FAIL player did not finish booting")
+            finish()
+        end
 
     elseif phase == "press_a_boot" then
         if phaseFrame > 32 then advance("wait_play") end
@@ -81,7 +88,9 @@ emu.addEventCallback(function()
         end
 
     elseif phase == "press_down" then
-        if rd(0x0329) & 0x04 ~= 0 then delivered = true end
+        -- The loop can take several frames while a song is staged, so $0329 may never
+        -- show the press; the cursor having moved proves it was seen.
+        if rd(0x0329) & 0x04 ~= 0 or rd16(0x0320) >= target then delivered = true end
         if phaseFrame > 8 then
             if delivered then
                 pressTries = 0
@@ -104,7 +113,7 @@ emu.addEventCallback(function()
     elseif phase == "press_a" then
         -- Mesen's testRunner sometimes drops a press before the 65816 samples it.
         -- Retry only when $0328 never showed A, so a dropped press is not a firmware failure.
-        if rd(0x0328) & 0x80 ~= 0 then delivered = true end
+        if rd(0x0328) & 0x80 ~= 0 or rd(0x032F) ~= 0 or rd(0x0340) ~= 0 then delivered = true end
         if phaseFrame > 8 then
             if delivered then
                 advance("wait_switch")

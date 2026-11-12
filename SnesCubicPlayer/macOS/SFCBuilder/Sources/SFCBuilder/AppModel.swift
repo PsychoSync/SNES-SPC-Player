@@ -9,17 +9,42 @@ enum RomType {
     var megabytes: Int { self == .hirom ? 4 : 8 }
 }
 
+/// Player builds. The standard player is SnesCubicPlayer. The experimental player draws a 512x224 screen
+/// with OpenCubicPlayer's font and is only built in HiROM.
+enum PlayerKind: Equatable {
+    case standard
+    case experimental
+
+    var name: String { self == .standard ? "SnesCubicPlayer" : "512x224 experimental player" }
+    /// Output file name, matching the names build_rom.py chooses when no --out is given.
+    func romFileName(for type: RomType) -> String {
+        self == .standard ? "SPCPlayer224_\(type.name).sfc" : "OCPExperimental_\(type.name).sfc"
+    }
+}
+
+/// Block codecs accepted by build_rom.py --codec. "none" stores every block raw: the largest ROM, but a song
+/// loads without decoding. "auto" picks the smallest encoding for each block.
 struct CompressionSettings: Equatable {
+    static let codecs = ["none", "auto", "lzss", "exomizer"]
+
     var enabled = false
     var codec = "lzss"
     var share = true
     var keepTags = true
+
+    /// The codec build_rom.py receives: "none" while compression is off.
+    var romCodec: String { enabled ? codec : "none" }
 }
 
 /// Settings and the song list shared by the main window and the song picker.
 final class AppModel {
     let playlist = Playlist()
     private(set) var romType: RomType = .hirom
+    private(set) var player: PlayerKind = .standard
+    /// The experimental player's font, font8x8.inc.c from OpenCubicPlayer. Not bundled with the app.
+    var ocpFont: URL? {
+        didSet { Self.store(ocpFont, forKey: Keys.ocpFont) }
+    }
     /// Packages songs as one .ssb per game instead of limiting them to ROM space.
     var packageByGame = false
     /// When on, the compression settings are restored at launch. When off, they start at their defaults.
@@ -51,6 +76,7 @@ final class AppModel {
         static let codec = "compression.codec"
         static let share = "compression.share"
         static let keepTags = "compression.keepTags"
+        static let ocpFont = "settings.ocpFont"
     }
 
     init() {
@@ -59,10 +85,12 @@ final class AppModel {
         alwaysUseSettings = defaults.bool(forKey: Keys.alwaysUse)
         defaultSPCFolder = Self.url(forKey: Keys.spcFolder)
         saveFolder = Self.url(forKey: Keys.saveFolder)
+        ocpFont = Self.url(forKey: Keys.ocpFont)
         if alwaysUseSettings {
+            let savedCodec = defaults.string(forKey: Keys.codec) ?? "lzss"
             compression = CompressionSettings(
                 enabled: defaults.bool(forKey: Keys.enabled),
-                codec: defaults.string(forKey: Keys.codec) == "exomizer" ? "exomizer" : "lzss",
+                codec: ["auto", "lzss", "exomizer"].contains(savedCodec) ? savedCodec : "lzss",
                 share: defaults.bool(forKey: Keys.share),
                 keepTags: defaults.bool(forKey: Keys.keepTags)
             )
@@ -90,12 +118,22 @@ final class AppModel {
         onOptionsChanged?()
     }
 
+    /// The experimental player is HiROM only, so choosing it moves an ExHiROM build to HiROM.
+    func setPlayer(_ kind: PlayerKind) {
+        player = kind
+        if kind == .experimental { romType = .hirom }
+        onOptionsChanged?()
+    }
+
     /// Whether the songs fit the ROM built with the current options.
     var romFitTest: Playlist.FitTest {
         let hirom = romType == .hirom
         let options = compression
+        let kind = player
+        let font = ocpFont
         return { songs in
-            try ROMBuilder.estimate(songs: songs, hirom: hirom, compression: options).fits
+            try ROMBuilder.estimate(songs: songs, hirom: hirom, compression: options,
+                                    player: kind, ocpFont: font).fits
         }
     }
 

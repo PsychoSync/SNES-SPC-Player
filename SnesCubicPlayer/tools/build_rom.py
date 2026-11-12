@@ -36,9 +36,17 @@ from dual_layer_font import (  # noqa: E402
     sanitize_text,
 )
 from lzss_codec import BLOCK_SIZE, lzss_encode_block  # noqa: E402
+import ocp_ui  # noqa: E402
+import spc_bands  # noqa: E402
+import spc_hook  # noqa: E402
+from ocp_font import build_hires_font, parse_plfont88_cp437  # noqa: E402
+from bios_boot import build_bios_art, build_bios_assets  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ASM_MAIN = ROOT / "asm" / "main.s"
+ASM_OCP = ROOT / "asm" / "ocp.s"
+SHIPPING_HEADER = b"SNES CUBIC PLAYER"
+OCP_HEADER = b"SNES OCP PLAYER"
 ASSET_DIR = ROOT / "assets"
 FONT_DIR = ASSET_DIR / "fonts"
 BUILD_DIR = ROOT / "build"
@@ -58,29 +66,21 @@ REC_LABEL_LEN = 32
 # Right-aligned "SPC RAM USED n/64 KB" text, shown on the bottom row while a song plays.
 REC_RAM_OFFSET = REC_LABEL_OFFSET + REC_LABEL_LEN
 REC_RAM_LEN = 32
+# Song length in seconds (16-bit little endian, clamped to 1..REC_SECS_MAX), read by
+# the OCP ROM to advance automatically. Sits after the RAM text.
+REC_SECS_OFFSET = REC_RAM_OFFSET + REC_RAM_LEN
+REC_CODEC_OFFSET = REC_SECS_OFFSET + 2
+# Address (24-bit CPU address, 0 = none) of the song's spectrum band profiles.
+REC_PROF_OFFSET = REC_CODEC_OFFSET + 1
+# Game title and artist from the ID666 tag, shown on the scrolling "playing" line.
+REC_GAME_OFFSET = 0x174
+REC_ARTIST_OFFSET = REC_GAME_OFFSET + 32
+REC_SECS_DEFAULT = 180
+REC_SECS_MAX = 1000
 SPC_SIG = b"SNES-SPC700 Sound File Data"
 EXTRA_RAM_OFFSET = 0x101C0
 DSP_OFFSET = 0x10100
-
-# Per-game driver hook. Chrono Trigger's driver polls port 0 at HOOK_POLL_ADDR
-# (CALL'd from its main loop). The hook jumps to a trampoline in a free window
-# of SPC RAM. A non-zero magic value on port 0 re-enters the IPL ROM so the
-# 65816 can upload the next song without a power cycle.
-HOOK_POLL_ADDR = 0x0B96
-HOOK_SIG = bytes([0xF8, 0xF4, 0xD0, 0x03, 0x6F])    # MOV X,$F4; BNE +3; RET
-HOOK_WINDOW_LO = 0x0180
-HOOK_WINDOW_END = 0x01F6                             # keep clear of the stack
-HOOK_MAGIC = 0xA5
-HOOK_TRAMPOLINE = bytes([
-    0xF8, 0xF4,              # MOV X,$F4
-    0xF0, 0x07,              # BEQ ret
-    0xC8, HOOK_MAGIC,        # CMP X,#magic
-    0xF0, 0x04,              # BEQ enter_ipl
-    0x5F, 0x9D, 0x0B,        # JMP $0B9D (original non-zero path)
-    0x6F,                    # ret: RET
-    0x8F, 0x80, 0xF1,        # enter_ipl: MOV $F1,#$80 (IPL ROM on)
-    0x5F, 0xC0, 0xFF,        # JMP $FFC0
-])
+HOOK_MAGIC = spc_hook.HOOK_MAGIC
 
 
 @dataclass(frozen=True)
@@ -142,47 +142,72 @@ class Song:
     title: str
     regs: bytes
     blocks: list[tuple[int, bytes]]
-    hookable: bool = False
+    hook: int = 0
     ram_kb: int = 0
+    secs: int = REC_SECS_DEFAULT
+    game: str = ""
+    artist: str = ""
+    profiles: bytes = b""
 
 
-def install_driver_hook(ram: bytearray) -> bool:
-    """Patch the poll site and write the trampoline into a free window.
+@dataclass
+class SpcInfo:
+    regs: bytes
+    apu: bytes
+    title: str
+    game: str
+    artist: str
+    hook: int
+    ram_used: int
+    secs: int
+    profiles: bytes
 
-    Returns False (leaving ram untouched) when the driver signature is absent
-    or no all-zero window exists in the stack-safe range.
+
+def parse_song_secs(data: bytes) -> int:
+    """Song length from the ID666 tag, falling back to REC_SECS_DEFAULT when absent.
+
+    Text tags store three ASCII digits at $A9. Binary tags store a 16-bit
+    little-endian value at $A9.
     """
-    poll = HOOK_POLL_ADDR
-    if bytes(ram[poll:poll + len(HOOK_SIG)]) != HOOK_SIG:
-        return False
-    span = len(HOOK_TRAMPOLINE)
-    for w in range(HOOK_WINDOW_LO, HOOK_WINDOW_END - span + 1):
-        if not any(ram[w:w + span]):
-            ram[poll:poll + 3] = bytes([0x5F, w & 0xFF, w >> 8])
-            ram[w:w + span] = HOOK_TRAMPOLINE
-            return True
-    return False
+    if data[0x23] == 0x1A:
+        digits = data[0xA9:0xAC].decode("latin-1").strip("\x00 ")
+        secs = int(digits) if digits.isdigit() else 0
+    else:
+        secs = int.from_bytes(data[0xA9:0xAB], "little")
+    if secs <= 0:
+        return REC_SECS_DEFAULT
+    return min(secs, REC_SECS_MAX)
 
 
-def parse_spc(path: Path) -> tuple[bytes, bytes, str, bool, int]:
-    """Return (regs, apu image, display title, hookable, non-zero RAM bytes) for one SPC file."""
+def ascii_field(raw: bytes, width: int = 32) -> str:
+    """Printable ASCII of an ID666 text field, blank-padded to ``width``."""
+    text = raw.split(b"\x00", 1)[0].decode("latin-1").strip()
+    text = "".join(ch if " " <= ch <= "~" else "?" for ch in text)
+    return text[:width].ljust(width)
+
+
+def parse_spc(path: Path) -> SpcInfo:
+    """Read an SPC file: registers, RAM image with the driver hook, and tags."""
     data = path.read_bytes()
     if len(data) < EXTRA_RAM_OFFSET + 64 or not data.startswith(SPC_SIG):
         raise BuildError(f"not a valid SPC file: {path.name}")
     regs = bytes(data[0x25:0x2C])
-    tag = b""
-    if data[0x23] == 0x1A:
-        tag = data[0x2E:0x4E].split(b"\x00", 1)[0]
+    tagged = data[0x23] == 0x1A
+    tag = data[0x2E:0x4E].split(b"\x00", 1)[0] if tagged else b""
     text = tag.decode("latin-1").strip() or path.stem
     cleaned, _ = sanitize_text(text)
     title = cleaned.strip()[:32].ljust(32)
+    game = ascii_field(data[0x4E:0x6E]) if tagged else " " * 32
+    artist = ascii_field(data[0xB1:0xD1]) if tagged else " " * 32
     ram = bytearray(data[0x100:0x10100])
     ram[0xFFC0:0x10000] = data[EXTRA_RAM_OFFSET:EXTRA_RAM_OFFSET + 64]
     ram_used = len(ram) - ram.count(0)
-    hookable = install_driver_hook(ram)
     dsp = data[DSP_OFFSET:DSP_OFFSET + 128]
+    hook = spc_hook.install_driver_hook(ram, dsp)
     apu = bytes(ram) + dsp + bytes(BLOCK_SIZE - len(dsp))
-    return regs, apu, title, hookable, ram_used
+    profiles = spc_bands.song_profiles(bytes(ram), dsp) if hook == spc_hook.HOOK_FULL else b""
+    return SpcInfo(regs, apu, title, game, artist, hook, ram_used,
+                   parse_song_secs(data), profiles)
 
 
 def _encode_worker(args: tuple[bytes, bool, bool, str | None]) -> tuple[bytes, bytes | None, bytes | None]:
@@ -300,6 +325,17 @@ def compression_label(blocks: list[tuple[int, bytes]]) -> str:
     return "  ".join(parts) or "NONE"
 
 
+def display_codec(blocks: list[tuple[int, bytes]]) -> int:
+    """Return the dominant visible codec: 0=none, 2=LZSS, 3=Exomizer."""
+    counts = {
+        MODE_LZSS: sum(mode == MODE_LZSS for mode, _ in blocks),
+        MODE_EXO: sum(mode == MODE_EXO for mode, _ in blocks),
+    }
+    if not counts[MODE_LZSS] and not counts[MODE_EXO]:
+        return 0
+    return MODE_EXO if counts[MODE_EXO] > counts[MODE_LZSS] else MODE_LZSS
+
+
 def layout(songs: list[Song], m: RomMap) -> tuple[list[bytes], list[tuple[int, bytes]]]:
     """Place records and blobs. Raises RomOverflow if the songs do not fit."""
     if len(songs) > SONG_MAX:
@@ -311,7 +347,7 @@ def layout(songs: list[Song], m: RomMap) -> tuple[list[bytes], list[tuple[int, b
     for song in songs:
         rec = bytearray(REC_SIZE)
         rec[0:7] = song.regs
-        rec[7] = 1 if song.hookable else 0
+        rec[7] = song.hook
         rec[8:40] = song.title.encode("ascii")
         label = compression_label(song.blocks).rjust(REC_LABEL_LEN)
         if len(label) > REC_LABEL_LEN:
@@ -319,18 +355,26 @@ def layout(songs: list[Song], m: RomMap) -> tuple[list[bytes], list[tuple[int, b
         rec[REC_LABEL_OFFSET:REC_LABEL_OFFSET + REC_LABEL_LEN] = label.encode("ascii")
         ram_text = f"SPC RAM USED {song.ram_kb}/64 KB".rjust(REC_RAM_LEN)
         rec[REC_RAM_OFFSET:REC_RAM_OFFSET + REC_RAM_LEN] = ram_text.encode("ascii")
+        rec[REC_SECS_OFFSET:REC_SECS_OFFSET + 2] = song.secs.to_bytes(2, "little")
+        rec[REC_CODEC_OFFSET] = display_codec(song.blocks)
+        rec[REC_GAME_OFFSET:REC_GAME_OFFSET + 32] = song.game.encode("ascii")
+        rec[REC_ARTIST_OFFSET:REC_ARTIST_OFFSET + 32] = song.artist.encode("ascii")
+
+        def place_blob(payload: bytes) -> int:
+            nonlocal off
+            if payload in placed:
+                return placed[payload]
+            off = _place(off, len(payload), m.free)
+            addr = cpu_address(off)
+            placed[payload] = addr
+            blobs.append((off, payload))
+            off += len(payload)
+            return addr
+
+        if song.profiles:
+            rec[REC_PROF_OFFSET:REC_PROF_OFFSET + 3] = place_blob(song.profiles).to_bytes(3, "little")
         for j, (mode, payload) in enumerate(song.blocks):
-            addr = 0
-            if mode != MODE_ZERO:
-                if payload in placed:
-                    addr = placed[payload]
-                else:
-                    size = len(payload)
-                    off = _place(off, size, m.free)
-                    addr = cpu_address(off)
-                    placed[payload] = addr
-                    blobs.append((off, payload))
-                    off += size
+            addr = place_blob(payload) if mode != MODE_ZERO else 0
             base = REC_TABLE_OFFSET + 4 * j
             rec[base:base + 3] = addr.to_bytes(3, "little")
             rec[base + 3] = mode
@@ -364,36 +408,75 @@ def _emit(label: str, data: bytes, lines: list[str]) -> None:
         lines.append(f"        .byte {chunk}")
 
 
-def write_assets() -> None:
-    font = build_font_assets(FONT_DIR)
-    numtext = b"".join(f"{i + 1:>3} ".encode("ascii") for i in range(SONG_MAX))
+def _words(values: list[int]) -> bytes:
+    return b"".join(v.to_bytes(2, "little") for v in values)
+
+
+def write_assets(ocp_font: Path | None = None) -> None:
     lines = ["; Generated by tools/build_rom.py. Do not edit.", ""]
-    _emit("font_chr", font.font_chr, lines)
-    lines.append("font_end:")
-    _emit("left_map", font.left_map, lines)
-    _emit("right_map", font.right_map, lines)
-    _emit("cgram", font.cgram, lines)
+    if ocp_font is None:
+        font = build_font_assets(FONT_DIR)
+        _emit("font_chr", font.font_chr, lines)
+        lines.append("font_end:")
+        _emit("left_map", font.left_map, lines)
+        _emit("right_map", font.right_map, lines)
+        _emit("cgram", font.cgram, lines)
+    else:
+        try:
+            glyphs = parse_plfont88_cp437(Path(ocp_font).read_text(encoding="utf-8", errors="replace"))
+        except ValueError as e:
+            raise BuildError(f"OCP font: {e}")
+        _emit("font_chr", build_hires_font(ocp_ui.with_ui_glyphs(glyphs),
+                                           ocp_ui.build_bar_tiles()), lines)
+        lines.append("font_end:")
+        _emit("cgram", ocp_ui.cgram_bytes(), lines)
     lines.append("cgram_end:")
-    _emit("ct_fill_tab", preset_table_bytes(FILL_PRESETS), lines)
-    _emit("ct_shadow_tab", preset_table_bytes(SHADOW_PRESETS), lines)
-    _emit("ct_back_tab", preset_table_bytes(BACKDROP_PRESETS), lines)
-    hand = build_hand_assets(ASSET_DIR / "HandCursor.png")
-    _emit("hand_chr", hand.hand_chr, lines)
-    lines.append("hand_chr_end:")
-    _emit("obj_cgram", hand.obj_cgram, lines)
-    lines.append("obj_cgram_end:")
+    if ocp_font is None:
+        _emit("ct_fill_tab", preset_table_bytes(FILL_PRESETS), lines)
+        _emit("ct_shadow_tab", preset_table_bytes(SHADOW_PRESETS), lines)
+        _emit("ct_back_tab", preset_table_bytes(BACKDROP_PRESETS), lines)
+        hand = build_hand_assets(ASSET_DIR / "HandCursor.png")
+        _emit("hand_chr", hand.hand_chr, lines)
+        lines.append("hand_chr_end:")
+        _emit("obj_cgram", hand.obj_cgram, lines)
+        lines.append("obj_cgram_end:")
+    numtext = b"".join(f"{i + 1:>3} ".encode("ascii") for i in range(SONG_MAX))
     _emit("numtext", numtext, lines)
     _emit("zero_byte", b"\x00", lines)
+    if ocp_font is not None:
+        pal1, pal2 = ocp_ui.style_palette_words()
+        _emit("style_pal1", _words(pal1), lines)
+        _emit("style_pal2", _words(pal2), lines)
+        _emit("tpl_rows", ocp_ui.template_bytes(), lines)
+        tile_base, _ = ocp_ui.bar_tables()
+        _emit("bar_tile_base", tile_base, lines)
+        _emit("bar_mul5", _words(ocp_ui.bar_multipliers(5)), lines)
+        _emit("bar_mul6", _words(ocp_ui.bar_multipliers(6)), lines)
+        _emit("band_shift", spc_bands.shift_table(), lines)
+        _emit("band_att", spc_bands.attenuation_table(), lines)
+        _emit("band_generic", spc_bands.generic_profile(), lines)
+        try:
+            bios_font, bios_pairs, bios_screen, bios_animation = build_bios_assets()
+            bios_art = build_bios_art()
+        except (OSError, ValueError) as e:
+            raise BuildError(f"BIOS assets: {e}") from e
+        _emit("bios_font", bios_font, lines)
+        _emit("bios_pairs", bios_pairs, lines)
+        lines.append("bios_pairs_end:")
+        _emit("bios_screen", bios_screen, lines)
+        _emit("bios_art", bios_art, lines)
+        _emit("bios_animation", bios_animation, lines)
     BUILD_DIR.mkdir(parents=True, exist_ok=True)
     (BUILD_DIR / "assets.s").write_text("\n".join(lines) + "\n")
 
 
-def assemble(n: int, tass: str) -> bytes:
-    write_assets()
+def assemble(n: int, tass: str, asm_path: Path = ASM_MAIN, header: bytes = SHIPPING_HEADER,
+             ocp_font: Path | None = None) -> bytes:
+    write_assets(ocp_font)
     out = BUILD_DIR / f"main_{n}.bin"
     # 64tass prints its banner to stdout; capture it so the JSON on stdout stays clean.
     proc = subprocess.run(
-        [tass, "--m65816", "-b", "-D", f"SONG_COUNT={n}", "-o", str(out), str(ASM_MAIN)],
+        [tass, "--m65816", "-b", "-D", f"SONG_COUNT={n}", "-o", str(out), str(asm_path)],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -405,7 +488,7 @@ def assemble(n: int, tass: str) -> bytes:
     out.unlink()
     if len(code) != CODE_SIZE:
         raise BuildError(f"player image is {len(code)} bytes, expected {CODE_SIZE}")
-    if code[0x7FC0:0x7FC0 + 17] != b"SNES CUBIC PLAYER":
+    if code[0x7FC0:0x7FC0 + len(header)] != header:
         raise BuildError("header not at $FFC0; code overlaps the header")
     return code
 
@@ -455,22 +538,23 @@ def build(args: argparse.Namespace) -> dict:
     skipped: list[str] = []
     for f in files:
         try:
-            regs, apu, title, hookable, ram_used = parse_spc(f)
+            info = parse_spc(f)
         except BuildError as e:
             skipped.append(f.name)
             print(f"warning: skipping {e}", file=sys.stderr)
             continue
-        ram_kb = (ram_used + 512) // 1024
-        parsed.append((f, regs, split_blocks(apu), title, hookable, ram_kb))
+        parsed.append((f, info))
     if not parsed:
         raise BuildError("no valid SPC files given")
 
-    unique = {b for _, _, blocks, _, _, _ in parsed for b in blocks if any(b)}
+    unique = {b for _, info in parsed for b in split_blocks(info.apu) if any(b)}
     encoded = encode_unique_blocks(unique, args.codec, exo)
     songs = []
-    for f, regs, blocks, title, hookable, ram_kb in parsed:
-        chosen = [choose_block(b, args.codec, encoded.get(b, {})) for b in blocks]
-        songs.append(Song(f, title, regs, chosen, hookable, ram_kb))
+    for f, info in parsed:
+        chosen = [choose_block(b, args.codec, encoded.get(b, {})) for b in split_blocks(info.apu)]
+        songs.append(Song(f, info.title, info.regs, chosen, info.hook,
+                          (info.ram_used + 512) // 1024, info.secs,
+                          info.game, info.artist, info.profiles))
 
     total = len(songs)
     fit = max_fitting(songs, m)
@@ -513,9 +597,17 @@ def build(args: argparse.Namespace) -> dict:
 
     if not tass:
         raise BuildError("64tass not found; install it or pass --tass PATH")
-    code = assemble(fit, tass)
+    ocp_font = Path(args.ocp_font) if args.ocp_font else None
+    if ocp_font is not None and not ocp_font.is_file():
+        raise BuildError(f"OCP font not found: {ocp_font}")
+    asm_path, header = (ASM_OCP, OCP_HEADER) if ocp_font else (ASM_MAIN, SHIPPING_HEADER)
+    code = assemble(fit, tass, asm_path, header, ocp_font)
     rom = compose_rom(code, records, blobs, m)
-    out = Path(args.out) if args.out else BUILD_DIR / m.output
+    if args.out:
+        out = Path(args.out)
+    else:
+        name = m.output.replace("SPCPlayer224", "OCPExperimental") if ocp_font else m.output
+        out = BUILD_DIR / name
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(rom)
     result["output"] = str(out)
@@ -533,6 +625,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="report capacity only")
     ap.add_argument("--exomizer", help="path to the exomizer binary")
     ap.add_argument("--tass", help="path to the 64tass binary")
+    ap.add_argument("--ocp-font", help="build the experimental OCP ROM using this font8x8.inc.c")
     ap.add_argument("--json", action="store_true", help="print a JSON result")
     args = ap.parse_args(argv)
     try:

@@ -35,13 +35,21 @@
 ;   D+$00..$02  in:  24-bit address of the compressed stream (EXO_SRC)
 ;   D+$03..$05  in:  24-bit output address (EXO_DST)
 ;                out: address one past the last decoded byte
-;   D+$00..$BB  workspace, clobbered (must not overlap data or code in use)
-;   JSR exo_decrunch. M/X may be anything on entry; P is preserved.
+;   D+$00..$BB, $1E..$1F  workspace, kept between calls (nothing else may use it)
+;   EXO_REM in:  bytes the stream must produce (16-bit)
+;   EXO_STOP in: exo_start returns at a token boundary once EXO_REM <= EXO_STOP,
+;                with EXO_FIN clear; exo_resume continues the same stream.
+;   EXO_FIN out: 1 once the end token has been read.
+;   JSR exo_decode_block: one whole 1 KB block.
+;   JSR exo_start / exo_resume: a block in slices (the caller sets EXO_REM and EXO_STOP).
+;   M/X may be anything on entry; P is preserved.
 ;
 ; All memory accesses go through 24-bit [dp] pointers and direct-page
-; operands, so the routine does not depend on DBR or on the program bank.
+; operands, except EXO_STOP (low RAM, absolute addressing with DBR = 0).
 
         .cpu    "65816"
+
+EXO_BLOCK   = 1024
 
 EXO_SRC     = $00
 EXO_DST     = $03
@@ -61,16 +69,43 @@ EXO_PREVB   = $16               ; previous bit-count value (table build)
 EXO_ACC     = $17               ; 16-bit running table value
 EXO_SH      = $19               ; 16-bit 1 << bits
 EXO_CP      = $1B               ; 24-bit match source pointer
+EXO_REM     = $1E               ; 16-bit bytes still to make in the block
+EXO_FIN     = $11               ; 1 once the end token has been read
 EXO_TBL_LO  = $20               ; 52 entries, low byte of table_lo
 EXO_TBL_HI  = $54               ; 52 entries, high byte of table_lo
 EXO_TBL_BI  = $88               ; 52 entries, table_bi
 
-exo_decrunch:
+; Resumes a stream that exo_decrunch stopped early.
+exo_resume:
         php
         sep     #$30
         .as
         .xs
         cld
+        jmp     exo_token
+
+; Decodes one whole block: EXO_SRC and EXO_DST are set, the stream makes EXO_BLOCK bytes.
+exo_decode_block:
+        php
+        rep     #$20
+        .al
+        lda     #EXO_BLOCK
+        sta     EXO_REM
+        stz     EXO_STOP
+        sep     #$20
+        .as
+        jsr     exo_start
+        plp
+        rts
+
+; Starts a stream. The caller sets EXO_REM and EXO_STOP first.
+exo_start:
+        php
+        sep     #$30
+        .as
+        .xs
+        cld
+        stz     EXO_FIN
         jsr     exo_getbyte             ; first byte is loaded raw
         sta     EXO_BB
         jsr     exo_init_tables
@@ -79,7 +114,24 @@ exo_decrunch:
         sta     EXO_RST
         sta     EXO_LIT
 
+; Token boundary. Stops here once EXO_REM has dropped to EXO_STOP or below (the
+; end token is still read when every byte is made).
 exo_token:
+        lda     EXO_REM
+        ora     EXO_REM+1
+        beq     exo_token_go
+        lda     EXO_STOP+1
+        cmp     EXO_REM+1
+        bcc     exo_token_go            ; more than EXO_STOP bytes still to make
+        bne     exo_yield
+        lda     EXO_STOP
+        cmp     EXO_REM
+        bcc     exo_token_go
+exo_yield:
+        plp
+        rts
+
+exo_token_go:
         lda     EXO_STARTED
         bne     exo_token_main
         lda     #1                      ; implicit first literal
@@ -107,8 +159,11 @@ exo_token_main:
 exo_zero_path:
         stz     EXO_IDX                 ; count zeros until a 1 bit
 exo_zc_loop:
-        jsr     exo_getbit
-        bne     exo_zc_done
+        asl     EXO_BB                  ; C = next bit (inline exo_getbit)
+        bne     exo_zc_have
+        jsr     exo_reload
+exo_zc_have:
+        bcs     exo_zc_done
         inc     EXO_IDX
         bra     exo_zc_loop
 
@@ -194,6 +249,7 @@ exo_offbits:
         sta     EXO_OFF+1
 
 exo_do_match:
+        jsr     exo_take
         sec                             ; CP = DST - OFF
         lda     EXO_DST
         sbc     EXO_OFF
@@ -234,6 +290,7 @@ exo_mc_dec:
         jmp     exo_token
 
 exo_do_literal:
+        jsr     exo_take
         lda     EXO_LEN
         ora     EXO_LEN+1
         bne     exo_lcopy
@@ -258,7 +315,20 @@ exo_lc_dec:
         jmp     exo_token
 
 exo_done:
+        lda     #1
+        sta     EXO_FIN
         plp
+        rts
+
+; Counts the EXO_LEN bytes of a token off the bytes the block still has to make.
+exo_take:
+        sec
+        lda     EXO_REM
+        sbc     EXO_LEN
+        sta     EXO_REM
+        lda     EXO_REM+1
+        sbc     EXO_LEN+1
+        sta     EXO_REM+1
         rts
 
 ; A = next input byte, source pointer advanced (24-bit).
@@ -306,13 +376,12 @@ exo_readbits:
         lda     EXO_CNT
         beq     exo_rb_bytes
 exo_rb_bit_loop:
-        jsr     exo_getbit
-        sta     EXO_VAL
-        asl     EXO_RV
+        asl     EXO_BB                  ; C = next bit (inline exo_getbit)
+        bne     exo_rb_have
+        jsr     exo_reload
+exo_rb_have:
+        rol     EXO_RV                  ; RV = RV << 1 | bit
         rol     EXO_RV+1
-        lda     EXO_VAL
-        ora     EXO_RV
-        sta     EXO_RV
         dec     EXO_CNT
         bne     exo_rb_bit_loop
 exo_rb_bytes:

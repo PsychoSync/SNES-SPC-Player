@@ -100,6 +100,112 @@ The builder skips files that are not valid SPC files and reports them.
 ROM space: HiROM holds about 4 MB of data and ExHiROM about 8 MB. Each song
 block is stored as zero, raw, LZSS, or Exomizer, whichever is smallest.
 
+### Experimental BIOS boot screen
+
+The experimental OCP player starts with a simulated BIOS POST in 512x224
+non-interlaced mode. Memory counts from 0 to 128K, then three checks populate
+dots and finish with OK, one line at a time. After a short pause it returns to
+the player. Any controller button skips it. The displayed checks are
+decorative, not hardware tests.
+The supplied banner and EnergySC artwork appear behind the text. This does not
+change the standard player.
+
+The experimental player stays in true 512x224 mode with 64 columns of
+8x8 text. Complementary BG1/BG2 tile pairs draw even and odd characters at
+native width, without sprite stretching. The layout follows the second
+mockup: a two-row teal `Snes SPC Player` band with `(C) 2026 PsychoSync`,
+lowercase blue labels, a volume row of 16 CP437 block characters, ten visible
+song rows beside ten playlist rows, CP437 line-drawing separators and two
+panels of 29 shaded spectrum bars (the bars and their gradient are BG1 tiles
+built by `tools/ocp_ui.py`). The OpenCubicPlayer font is converted into native
+background tiles.
+
+Controls: Up/Down select songs, with Up from the first song selecting volume;
+Left/Right adjust volume while volume is selected (it also changes the live
+DSP master volume of the playing song). Right enters the playlist and Left
+returns to songs. Both lists scroll past ten entries. A starts the selected
+item, Y adds a song to the playlist, and B removes the selected playlist item.
+Holding Up/Down scrolls at a steady rate for three seconds and then
+accelerates. X toggles shuffle; playback always advances automatically and
+consumes unplayed playlist entries first, then falls back to the songs. L/R
+skip to the next item using the active ordering. Select shows or hides the
+spectrum. The `playing:` line scrolls the game, title and artist from the SPC
+tags; `zip:` shows `LZSS`, `EXO` or `NONE`.
+
+Shuffle picks uniformly at random among the unplayed playlist entries, or
+among all songs when the playlist is empty. A playlist entry counts as played
+when its song starts. The random generator is seeded when shuffle is switched
+on.
+
+Automatic advance: about 10 seconds before the end of a song, the next track
+is chosen and loaded in the background. The current song fades out over its
+last 3 seconds and the next one fades in over 2 seconds. The three times are
+`PRELOAD_SEC`, `FADE_OUT_SEC` and `FADE_IN_SEC` in `asm/ocp.s`, meant for a
+future settings page. Songs whose driver cannot take the volume hook play
+without fades.
+
+While a song is staged, the codec in `zip:` is replaced by the preload: a `-`
+for each sixth done, a spinner (`| / - \`, since the CP437 font has no braille
+glyphs) in the sixth being made, and nothing after it. The codec comes back
+once the song is staged and waiting.
+
+Staging runs one slice per frame, so the screen keeps updating during a
+preload. The experimental build stores every block raw (`make ocp-rom` passes
+`--codec none`, about 2.6 MB), so a preload only copies data and takes about
+1.5 seconds. With compressed blocks (`--codec auto`, LZSS or Exomizer) a slice
+decodes at most 256 bytes and the decoder resumes it on the next frame. That
+keeps frames short but takes several seconds per song.
+
+#### How the spectrum works
+
+The S-DSP output cannot be read by the SNES, so the bars are a model driven
+by the live DSP state, not an FFT of the audio. For Chrono Trigger style
+drivers the build installs a small hook in the SPC driver
+(`tools/spc_hook.py`) that lets the 65816 read DSP registers through ports 1-3.
+Every other frame the player reads the envelope (ENVX) of the 8 voices, and
+the pitch, sample number and volumes of the active ones.
+
+At build time `tools/spc_bands.py` decodes every BRR sample of a song, takes
+an FFT and stores its strength in the 29 third-octave bands of the EQ table
+(22 Hz to 18 kHz). At run time a voice shifts its sample's profile along the
+band axis by its pitch (3 bands per octave), lowers it by its envelope and
+volume, and the loudest voice sets each band, separately for left and right.
+All levels are small integers in steps of two bar lines (about 1.2 dB), so the
+65816 only adds and compares. Bars rise at once and fall slowly. A volume
+change lowers the bars along with the sound. Each sounding bar also moves its
+target by one step now and then (about one time in eight each way), so bars
+that play the same note do not all draw the same height.
+
+Limits: it follows notes, instruments, pitch and panning but not echo/reverb
+or noise voices, and the band levels are estimates. Songs whose driver cannot
+be hooked still play, but their bars stay empty. The hook needs a run of at
+least 64 zero bytes in the SPC RAM image outside the echo buffer.
+
+Build the experimental player with an OpenCubicPlayer `font8x8.inc.c`:
+
+```
+make ocp-rom SPC_DIR=/path/to/spcs OCP_FONT=/path/to/font8x8.inc.c
+```
+
+Its headless boot/skip check can be run with:
+
+```
+Mesen --testRunner tests/mesen/bios_boot.lua build/OCPExperimental_HiROM.sfc --enableStdout
+Mesen --testRunner tests/mesen/ocp_hires.lua build/OCPExperimental_HiROM.sfc --enableStdout
+Mesen --testRunner tests/mesen/autoadvance.lua build/OCPExperimental_HiROM.sfc --enableStdout
+```
+
+`autoadvance.lua` plays five playlist songs in shuffle with a short song
+length. It checks that the order is not ascending, that fades run, and that
+each song advances.
+
+The hi-res test needs a ROM of at least 14 Chrono Trigger songs (hooked
+drivers) to exercise list scrolling, the playlist, volume and the hook.
+
+The BIOS text uses a pre-rasterized ASCII subset of BlockZone. To regenerate
+that bitmap, install Pillow separately and run `python3 tools/rasterize_bios_font.py`.
+Pillow is not needed for normal builds.
+
 ## Known limits
 
 - Only hooked drivers can switch songs. See "Track switching" above.
@@ -133,5 +239,11 @@ block is stored as zero, raw, LZSS, or Exomizer, whichever is smallest.
   and still needs the user's confirmation.
 - The Exomizer encoder (`exomizer` 3.x) and 64tass are not shipped in this
   folder. The builder app bundles both. Only the decruncher is in the ROM.
+- The experimental BIOS screen is inspired by
+  [NCOT Technology's Award BIOS recreation](https://github.com/ncot-tech/award-bios-recreation);
+  its MIT notice is in `assets/AwardBiosRecreation.LICENSE`.
+- The BIOS bitmap is derived from BlockZone by Stefan Vogt, Andy Herbert,
+  Frederic Cambus and Brian Cassidy. The original font and SIL OFL 1.1 notice
+  are in `assets/fonts/BlockZone.ttf` and `assets/fonts/BlockZone.LICENSE`.
 
 No `.spc` or `.sfc` files are stored in this repository. Bring your own SPC dumps.

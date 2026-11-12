@@ -24,6 +24,13 @@ class CompressionLabel(unittest.TestCase):
         blocks = [(br.MODE_LZSS, b"x")] * 3
         self.assertEqual(br.compression_label(blocks), "LZSS 3")
 
+    def test_display_codec_uses_dominant_compressed_mode(self):
+        self.assertEqual(
+            br.display_codec([(br.MODE_LZSS, b"x")] * 3 + [(br.MODE_EXO, b"y")]),
+            br.MODE_LZSS,
+        )
+        self.assertEqual(br.display_codec([(br.MODE_RAW, b"x")]), br.MODE_ZERO)
+
 
 class LabelOffset(unittest.TestCase):
     def test_label_follows_block_table(self):

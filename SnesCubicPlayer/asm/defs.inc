@@ -1,5 +1,13 @@
 ; Shared definitions for SnesCubicPlayer.
 
+; Nonzero in the experimental player, whose master volume control scales the
+; song's volume registers while the SPC state is restored (spc_transplant.s).
+VOL_SCALE := 0
+
+; Value spc_load writes to $4200 when it is done: auto-joypad only, or also NMI
+; (the experimental player counts vblanks in its NMI handler).
+NMI_ENABLE := $01
+
 ; S-CPU APU ports
 APUIO0      = $2140
 APUIO1      = $2141
@@ -67,6 +75,101 @@ COLOR_PRESET_COUNT = 8      ; must match COLOR_PRESET_COUNT in tools/dual_layer_
 LINE_BUF     = $0400        ; 56 characters for one list row
 BLOCK_BUF    = $0800        ; 1 KB decode buffer for LZSS and Exomizer blocks
 
+; Block staging that spans several passes (see ps_block in ocp_play.s). A pass
+; decodes at most BLK_CHUNK bytes of a block, then the decoder keeps its state.
+BLK_CHUNK    = 256          ; bytes of one block decoded per pass
+BLK_BUSY     = $079A        ; 8-bit: 1 while a block is part way through
+EXO_STOP     = $079E        ; 16-bit: exo_decrunch stops once EXO_REM <= EXO_STOP
+LZ_STOP      = $07A0        ; 16-bit: lzss_run stops once LZ_REMAIN <= LZ_STOP
+LZ_FIN       = $07A2        ; 8-bit: 1 once lzss_run has made the whole block
+SPEC_RNG     = $07A4        ; 16-bit: generator for the band jitter (never zero)
+
+; Experimental 512x224 player (low RAM). Everything below $2000 is bank 0.
+MAP1         = $0C00        ; BG1 tilemap shadow, 2 KB
+MAP2         = $1400        ; BG2 tilemap shadow, 2 KB
+ATTR_BUF     = $0440        ; 64 style bytes, one per LINE_BUF character
+PLAY_TXT     = $0480        ; 128 characters of the scrolling "playing" text
+PLAY_ATT     = $0500        ; 128 styles for PLAY_TXT
+PL_LIST      = $0580        ; 64 u16 song indices in the playlist
+PL_FLAGS     = $0600        ; 64 played-once flags
+VOICE        = $0640        ; 8 voices x 4 words: note active, sample number, |volume L|, |volume R|
+TGT_L        = $0680        ; 29 words: level of each band in steps (0..36+)
+TGT_R        = $06C0
+BAR_L        = $0700        ; 29 bar heights in lines (0..72, even)
+BAR_R        = $0720
+DRAWN_L      = $0740        ; heights the tilemap shows now
+DRAWN_R      = $0760
+SP_FORCE     = $0780        ; redraw every row of every cell
+SP_VATT      = $0782        ; spectrum: attenuation of the volume setting, in steps
+SP_LO        = $0784        ; spectrum: first profile band drawn
+SP_HI        = $0786        ; spectrum: last profile band drawn
+; Every variable below is a 16-bit slot, so 16-bit code can read and write it
+; without touching its neighbours.
+FOCUS        = $0380        ; 0 songs, 1 playlist, 2 volume
+VOLUME_LEVEL = $0382        ; 0..16
+SPECTRUM_ON  = $0384        ; bars visible
+SPECTRUM_CAP = $0386        ; the loaded driver answers DSP peeks
+STAT_DIRTY   = $0388        ; rows 2-3 need a rebuild
+PLAY_DIRTY   = $038A        ; row 4 needs a rebuild
+VRAM_ROWS    = $038C        ; bit0 rows 0-4, bit1 rows 5-16, bit2 rows 17-27 need upload
+VOL_DIRTY    = $038E        ; send the master volume to the SPC
+PL_COUNT     = $0390        ; entries in the playlist
+MQ_LEN       = $0392        ; length of the scrolling text ring
+MQ_POS       = $0394        ; scroll offset
+MQ_TICK      = $0396        ; frames until the next scroll step
+TIME_F       = $0398        ; frames within the current second
+CMD_SEQ      = $039A        ; rolling SPC command byte
+SPEC_VOICE   = $039C        ; voice being refreshed
+SPEC_SIDE    = $039E        ; panel redrawn this frame
+HOLD16       = $03A0        ; frames the D-pad has been held
+REP16        = $03A2        ; frames until the next repeat
+NEWP         = $03A4        ; buttons pressed this frame
+PL_CUR       = $03A6        ; playlist cursor
+PL_TOP       = $03A8        ; first playlist slot shown
+TIME_SEC     = $03AA        ; seconds played
+STEP16       = $03AC        ; rows moved by this D-pad repeat
+MVOL_L       = $03AE        ; original master volume of the song
+MVOL_R       = $03B0
+LIST_BITS    = $03B2        ; bit0 songs side, bit1 playlist side need a rebuild
+U0           = $03B4        ; scratch words
+U1           = $03B6
+U2           = $03B8
+U3           = $03BA
+U4           = $03BC
+U5           = $03BE
+U6           = $03C0
+U7           = $03C2
+RR_LO        = $03C4        ; first character index render_range draws
+RR_HI        = $03C6        ; one past the last character index
+LI           = $03C8        ; list row being built
+LMASK        = $03CA        ; sides ui_lists rebuilds (bit0 songs, bit1 playlist)
+LIDX         = $03CC        ; song index or playlist slot of that row
+LSTY         = $03CE        ; style of that row
+SP_J         = $03D0        ; spectrum: cell within the panel
+SP_R         = $03D2        ; spectrum: bar row 0 (top) .. 8
+SP_OFF       = $03D4        ; spectrum: lines below the current bar row
+SP_HL        = $03D6        ; spectrum: left and right bar heights of a cell
+SP_HR        = $03D8
+SP_SL        = $03DA        ; spectrum: left and right bar states of a cell
+SP_SR        = $03DC
+SP_MAP       = $03DE        ; spectrum: tilemap byte offset being written
+SP_COL       = $03E0        ; spectrum: tilemap byte offset of the cell's column
+SP_BASE      = $03E2        ; spectrum: 0 or 32, offset of the panel's heights
+SONG_PROF    = $03E4        ; 24-bit address of the song's band profiles (0 = none)
+SP_SHIFT     = $03E8        ; spectrum: band shift of the voice being added
+SP_CNT       = $03EA        ; spectrum: profile bands left to add
+SP_REC       = $03EC        ; spectrum: offset of the voice in VOICE
+SP_VOICE_OFF = $0788        ; spectrum: DSP register base of the voice
+SP_WL        = $03EE        ; spectrum: attenuation of the voice on the left, in steps
+SP_WR        = $03F0        ; spectrum: attenuation of the voice on the right
+SP_ENVX      = $03F2        ; spectrum: envelope of the voice
+SP_PITCH     = $03F4        ; spectrum: pitch of the voice
+SP_VL        = $03F6        ; spectrum: |left volume| of the voice
+SP_VR        = $03F8        ; spectrum: |right volume| of the voice
+SP_TMP       = $03FA        ; spectrum: scratch
+SP_CHAN      = $03FC        ; spectrum: right accumulator while the left one is converted
+SP_DIRTY     = $03FE        ; spectrum: a cell was redrawn this frame
+
 ; Direct page (DP must be $0000). Exomizer owns $00-$BB.
 SRC_PTR      = $C0          ; 24-bit ROM source pointer (LZSS and Exomizer)
 DST_PTR      = $C3          ; 24-bit WRAM destination pointer (LZSS)
@@ -77,8 +180,14 @@ LZ_DIST      = $CA
 LZ_LEN       = $CC
 MATCH_PTR    = $CD
 REC_PTR      = $D0          ; 24-bit pointer to the current 512-byte record
+PROF_PTR     = $BC          ; 24-bit pointer into the song's band profiles
 REC_LABEL    = $012C        ; record offset of the 32-byte compression label (after the block table)
 REC_RAM      = $014C        ; record offset of the 32-byte "SPC RAM USED n/64 KB" text (after the label)
+REC_SECS     = $016C        ; record offset of the u16 song length in seconds (0 = unknown, see build_rom.py)
+REC_CODEC    = $016E        ; record offset of visible codec (0=none, 2=LZSS, 3=EXO)
+REC_PROF     = $016F        ; record offset of the 24-bit address of the song's band profiles (0 = none)
+REC_GAME     = $0174        ; record offset of the 32-byte game title
+REC_ARTIST   = $0194        ; record offset of the 32-byte artist
 BLK_DST      = $D3          ; 24-bit WRAM address of the current 1 KB block
 BLK_NUM      = $D6          ; 16-bit block counter (0..64)
 BLK_MODE     = $D8          ; 8-bit codec of the current block

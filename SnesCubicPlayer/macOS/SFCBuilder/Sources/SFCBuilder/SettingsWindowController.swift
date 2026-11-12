@@ -8,17 +8,23 @@ final class SettingsWindowController: NSWindowController {
     private let alwaysUse = NSButton(checkboxWithTitle: "Always use these settings", target: nil, action: nil)
     private let spcFolderLabel = NSTextField(labelWithString: "")
     private let saveFolderLabel = NSTextField(labelWithString: "")
+    private let ocpFontLabel = NSTextField(labelWithString: "")
 
     init(model: AppModel) {
         self.model = model
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 470),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 640),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "Settings"
         window.isReleasedWhenClosed = false
         window.center()
         super.init(window: window)
 
-        codec.addItems(withTitles: ["LZSS — fast, built in", "Exomizer — slower, often smaller"])
+        codec.addItems(withTitles: [
+            "None — uncompressed, largest ROM, fastest preloads",
+            "Auto — smallest encoding for each block",
+            "LZSS — fast, built in",
+            "Exomizer — slower, often smaller"
+        ])
         for control in [sharing, tags, alwaysUse] {
             control.target = self
             control.action = #selector(compressionChanged)
@@ -29,7 +35,7 @@ final class SettingsWindowController: NSWindowController {
         alwaysUse.action = #selector(alwaysUseChanged)
 
         let explanation = NSTextField(wrappingLabelWithString:
-            "Both codecs restore audio state byte for byte. Identical BRR samples and RAM blocks can be shared even without game tags. Different data is never substituted.\n\nStripping descriptive tags retains CPU state and per-song timing in the ROM's track tables. Unknown RAM, IPL state and sample pointers are preserved. Compression increases build and song-loading time.")
+            "Every codec restores audio state byte for byte. None stores each block as it is, so a song loads without decoding. Auto, LZSS and Exomizer compress blocks, which makes the ROM smaller but slows preloads. Identical BRR samples and RAM blocks can be shared even without game tags. Different data is never substituted.\n\nStripping descriptive tags retains CPU state and per-song timing in the ROM's track tables. Unknown RAM, IPL state and sample pointers are preserved.")
         explanation.preferredMaxLayoutWidth = 480
 
         let compressionSection = makeSection("Compression", views: [codec, sharing, tags, alwaysUse, explanation])
@@ -45,7 +51,15 @@ final class SettingsWindowController: NSWindowController {
         folderHelp.preferredMaxLayoutWidth = 480
         let foldersSection = makeSection("Files", views: [spcRow, saveRow, folderHelp])
 
-        let stack = NSStackView(views: [compressionSection, foldersSection])
+        let fontChoose = NSButton(title: "Choose…", target: self, action: #selector(chooseOCPFont))
+        let fontClear = NSButton(title: "Clear", target: self, action: #selector(clearOCPFont))
+        let fontRow = makeRow(label: "OpenCubicPlayer font:", value: ocpFontLabel, buttons: [fontChoose, fontClear])
+        let fontHelp = NSTextField(wrappingLabelWithString:
+            "The experimental 512×224 player draws its text with font8x8.inc.c from mywave82/opencubicplayer. The font is not included in this app, so choose your copy here.")
+        fontHelp.preferredMaxLayoutWidth = 480
+        let experimentalSection = makeSection("Experimental player", views: [fontRow, fontHelp])
+
+        let stack = NSStackView(views: [compressionSection, foldersSection, experimentalSection])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 22
@@ -59,7 +73,7 @@ final class SettingsWindowController: NSWindowController {
                 stack.topAnchor.constraint(equalTo: content.topAnchor),
             ])
         }
-        for section in [compressionSection, foldersSection] {
+        for section in [compressionSection, foldersSection, experimentalSection] {
             section.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -40).isActive = true
         }
     }
@@ -67,7 +81,9 @@ final class SettingsWindowController: NSWindowController {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override func showWindow(_ sender: Any?) {
-        codec.selectItem(at: model.compression.codec == "exomizer" ? 1 : 0)
+        // Off means "none", whatever codec was chosen before.
+        let index = model.compression.enabled ? CompressionSettings.codecs.firstIndex(of: model.compression.codec) ?? 2 : 0
+        codec.selectItem(at: index)
         sharing.state = model.compression.share ? .on : .off
         tags.state = model.compression.keepTags ? .on : .off
         alwaysUse.state = model.alwaysUseSettings ? .on : .off
@@ -99,11 +115,15 @@ final class SettingsWindowController: NSWindowController {
     private func refreshFolders() {
         spcFolderLabel.stringValue = model.defaultSPCFolder?.path ?? "Home folder"
         saveFolderLabel.stringValue = model.saveFolder?.path ?? "Ask every time"
+        ocpFontLabel.stringValue = model.ocpFont?.path ?? "Not chosen"
     }
 
     @objc private func compressionChanged() {
         var settings = model.compression
-        settings.codec = codec.indexOfSelectedItem == 1 ? "exomizer" : "lzss"
+        // Choosing None turns compression off and keeps the last compressed codec for when it is turned on again.
+        let chosen = CompressionSettings.codecs[max(0, codec.indexOfSelectedItem)]
+        settings.enabled = chosen != "none"
+        if settings.enabled { settings.codec = chosen }
         settings.share = sharing.state == .on
         settings.keepTags = tags.state == .on
         model.compression = settings
@@ -128,6 +148,27 @@ final class SettingsWindowController: NSWindowController {
 
     @objc private func clearSaveFolder() {
         model.saveFolder = nil
+        refreshFolders()
+    }
+
+    @objc private func chooseOCPFont() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose the OpenCubicPlayer font"
+        panel.message = "Choose font8x8.inc.c from mywave82/opencubicplayer."
+        panel.prompt = "Choose"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        guard let window else { return }
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            self?.model.ocpFont = url
+            self?.refreshFolders()
+        }
+    }
+
+    @objc private func clearOCPFont() {
+        model.ocpFont = nil
         refreshFolders()
     }
 

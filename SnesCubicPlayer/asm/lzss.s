@@ -18,12 +18,18 @@
 LZ_BLOCK_SIZE = 1024
 
 
+; Decodes a whole block in one call.
 lzss_decode_block:
-        php
+        jsr     lzss_begin
+        rep     #$20
+        .al
+        stz     LZ_STOP
         sep     #$20
         .as
-        rep     #$10
-        .xl
+        jmp     lzss_run
+
+; Starts a block: LZ_REMAIN bytes are still to be made.
+lzss_begin:
         rep     #$20
         .al
         lda     #LZ_BLOCK_SIZE
@@ -31,12 +37,35 @@ lzss_decode_block:
         sep     #$20
         .as
         stz     LZ_BITS
+        stz     LZ_FIN
+        rts
+
+; Decodes until the block is done (LZ_FIN set) or until LZ_REMAIN has dropped to
+; LZ_STOP or below. Then it returns at a token boundary with LZ_FIN clear, and
+; the state stays in place for the next call.
+lzss_run:
+        php
+        sep     #$20
+        .as
+        rep     #$10
+        .xl
 
 lzss_token:
+        rep     #$20
+        .al
         lda     LZ_REMAIN
-        ora     LZ_REMAIN+1
         beq     lzss_done
+        lda     LZ_STOP
+        cmp     LZ_REMAIN
+        bcc     lzss_go
+        sep     #$20
+        .as
+        plp
+        rts
 
+lzss_go:
+        sep     #$20
+        .as
         lda     LZ_BITS
         bne     lzss_have_bits
         lda     [SRC_PTR]
@@ -100,6 +129,10 @@ lzss_literal:
         jmp     lzss_token
 
 lzss_done:
+        sep     #$20
+        .as
+        lda     #1
+        sta     LZ_FIN
         plp
         rts
 

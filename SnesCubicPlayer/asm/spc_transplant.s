@@ -71,7 +71,7 @@ spc_load:
     lda #$01
     sta APU_TRANSFER_SUCCESS
 spc_load_done:
-    lda #$01
+    lda #NMI_ENABLE
     sta $4200
     plp
     rts
@@ -514,6 +514,9 @@ exec_instr:
 ramp_dsp_master_volume:
     .as
     lda SPC_DSP+$0c
+.if VOL_SCALE
+    jsr scale_dsp_target
+.endif
     sta DSP_RAMP_LEFT_TARGET
     and #$80
     beq ramp_left_step_positive
@@ -536,6 +539,9 @@ ramp_left_step_magnitude:
     sta DSP_RAMP_LEFT_STEP
 ramp_left_step_ready:
     lda SPC_DSP+$1c
+.if VOL_SCALE
+    jsr scale_dsp_target
+.endif
     sta DSP_RAMP_RIGHT_TARGET
     and #$80
     beq ramp_right_step_positive
@@ -617,6 +623,57 @@ ramp_dsp_volume_write:
     jmp ramp_dsp_volume_loop
 ramp_dsp_volume_done:
     rts
+
+; Scale a signed DSP master-volume byte by the player's 0..16 volume setting.
+; A (8-bit) in and out.
+.if VOL_SCALE
+scale_dsp_target:
+    .as
+    jsr scale_dsp_target_inner
+    pha
+    lda LOAD_MUTE
+    beq sdt_keep
+    pla
+    lda #0
+    rts
+sdt_keep:
+    pla
+    rts
+
+scale_dsp_target_inner:
+    .as
+    pha
+    bpl scale_target_mag
+    eor #$ff
+    ina
+scale_target_mag:
+    sta $4202
+    lda VOLUME_LEVEL
+    sta $4203
+    nop
+    nop
+    nop
+    nop
+    rep #$20
+    .al
+    lda $4216
+    lsr
+    lsr
+    lsr
+    lsr
+    sep #$20
+    .as
+    sta TMP_A
+    pla
+    bpl scale_target_done
+    lda TMP_A
+    eor #$ff
+    ina
+    rts
+scale_target_done:
+    lda TMP_A
+    rts
+.endif
 
 ; SPC700 loader at SPC RAM $0002. Restores the saved PC/PSW using RTI.
 spc_loader:
