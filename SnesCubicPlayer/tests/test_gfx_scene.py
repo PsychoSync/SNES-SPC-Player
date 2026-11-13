@@ -40,6 +40,19 @@ class CubicSceneDataTests(unittest.TestCase):
         for line in range(gs.LINES):
             self.assertLessEqual(int.from_bytes(matrix[line * 3 + 1:line * 3 + 3], "little"), 0x7FFF)
 
+    def test_fade_table_darkens_the_floor_towards_the_horizon(self):
+        fade = self.part("hdma_fade", gs.LINES * 2 + 1)
+        values = []
+        for line in range(gs.LINES):
+            self.assertEqual(fade[line * 2], 1)
+            self.assertEqual(fade[line * 2 + 1] & 0xE0, 0xE0)   # all three components
+            values.append(fade[line * 2 + 1] & 0x1F)
+        self.assertEqual(fade[-1], 0)
+        self.assertEqual(values[:gs.HORIZON + 1], [0] * (gs.HORIZON + 1))
+        self.assertEqual(values[gs.HORIZON + 1], gs.FADE_DARK)
+        self.assertEqual(values[-1], 0)
+        self.assertEqual(values[gs.HORIZON + 1:], sorted(values[gs.HORIZON + 1:], reverse=True))
+
     def test_tile_4bpp_uses_snes_plane_order(self):
         pixels = [[0] * 8 for _ in range(8)]
         pixels[0][0] = 1      # plane 0 of the top-left pixel

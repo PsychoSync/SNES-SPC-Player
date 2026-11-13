@@ -41,6 +41,9 @@ FLOOR_SCALE = 340               # matrix A = FLOOR_SCALE / depth texels per pixe
 FLOOR_K = FLOOR_SCALE * (LINES - HORIZON + FLOOR_DEPTH_OFFSET)
 TM_SKY = 0x10                   # OBJ only: the Mode 7 layer is off above the horizon
 TM_FLOOR = 0x11                 # OBJ and BG1
+# Depth fade: the floor is subtracted by a fixed colour (colour math on BG1 only), which darkens it
+# towards the horizon. 31 is black; the sprites are excluded from colour math, so they keep their colour.
+FADE_DARK = 26
 FLOOR_ROWS = 128
 FLOOR_TEMPLATES = 4
 DICE_FRAMES = 16
@@ -80,6 +83,23 @@ def matrix_a(y: int) -> int:
         return 0
     depth = y - HORIZON + FLOOR_DEPTH_OFFSET
     return min(round(FLOOR_SCALE * 256 / depth), 0x7FFF)
+
+
+def fade_value(y: int) -> int:
+    """Fixed-colour intensity (0-31) that subtracts from the floor on line y: strongest at the horizon."""
+    if y <= HORIZON:
+        return 0
+    t = (y - HORIZON - 1) / (LINES - HORIZON - 1)
+    return round(FADE_DARK * (1 - t))
+
+
+def fade_table() -> bytes:
+    """Direct-mode HDMA table for $2132 (COLDATA), one byte per line. The top three bits select
+    blue, green and red, so $E0 | n sets all three components to n."""
+    table = bytearray()
+    for y in range(LINES):
+        table += bytes([1, 0xE0 | fade_value(y)])
+    return bytes(table + b"\x00")
 
 
 def hdma_tables() -> tuple[bytes, bytes, bytes]:
@@ -202,6 +222,7 @@ def build_payload(dice: bytes, logo: bytes, char_map: list[list[int]],
     place("vofs_base", vofs)
     place("hdma_a", matrix)
     place("hdma_tm", tm)
+    place("hdma_fade", fade_table())
     place("pal_obj", dice_pal + logo_pal)
     place("pal_floor", words_bytes([bgr555(*sky), bgr555(*blue), bgr555(*grey)]))
     if len(payload) > 0x10000:

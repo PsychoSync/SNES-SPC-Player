@@ -6,7 +6,8 @@
 ; tiles sit above them at word $4000 (OBJSEL name base 2). The dice frame is
 ; streamed in as 8 rows of 8 tiles, 16 tiles apart, at word $5000 (name table 1).
 ; Every vblank the CPU rewrites the per-line vertical offset table in WRAM (the
-; floor scrolls); the HDMA channels read it from there.
+; floor scrolls); the HDMA channels read it from there. HDMA channel 4 writes a
+; fixed colour per line (colour math on the floor), so the floor fades to black at the horizon.
 
 ; Mode 7 floor: texel rows scroll by GX_SCROLL_STEP per frame.
         .al
@@ -141,8 +142,20 @@ gx_enter:
         sta     $4373
         lda     #$FF
         sta     $4374
-        lda     #$E0
-        sta     $420C                   ; enable ch5-7
+        stz     $4340                   ; ch4: COLDATA, one register, direct table
+        lda     #$32
+        sta     $4341                   ; $2132
+        lda     #(GFX_HDMA_FADE & $FF)
+        sta     $4342
+        lda     #((GFX_HDMA_FADE >> 8) & $FF)
+        sta     $4343
+        lda     #$FF
+        sta     $4344
+        stz     $2130                   ; colour math: fixed colour, never clipped
+        lda     #$81
+        sta     $2131                   ; subtract the fixed colour from BG1 only (sprites keep their colour)
+        lda     #$F0
+        sta     $420C                   ; enable ch4-7
         lda     #$0F
         sta     $2100                   ; screen on
         rep     #$30

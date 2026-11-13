@@ -49,18 +49,29 @@ When the cursor is on the playing row, the playing row's blink takes priority.
 
 Once a song is playing, the SPC700 is inside the song's own driver and no
 longer returns to the boot ROM. Each builder-supported song is therefore
-patched with a small hook: a trampoline in the driver's idle poll loop
-(`tools/build_rom.py`, `HOOK_TRAMPOLINE`). When the 65816 writes the magic
+patched with a small hook: a trampoline at the driver's idle poll read of
+port 0 (`tools/spc_hook.py`). When the 65816 writes the magic
 byte `$A5` to `$2140`, the trampoline jumps back into the IPL, and the next
 song uploads normally.
 
 - A starts a different track when the current driver is hooked.
 - Songs without a hook can be the last switch. After one of them plays,
   A is ignored until power-cycle.
-- For Chrono Trigger, 89 of 92 songs are hookable. Songs 28, 30 and 66 (in
-  sorted filename order) have no safe idle window and are one-shot.
-- The driver hook is per game, not generic. It was located by scanning the
-  driver's idle poll. The scan is in `Song.hookable` in `tools/build_rom.py`.
+- A song is hookable only when its driver is in the verified table
+  (`tools/hook_sites.json`, 202 entries). The table keys each verified read by
+  the code bytes around it, so a song is hooked only when those bytes match a
+  verified driver. Candidate reads come from `tools/spc_probe.c`, which runs the
+  driver offline for six minutes of SPC time; that length is needed because the
+  free RAM a driver leaves can change later in a song. About 12,400 of the
+  34,917 songs have a candidate whose code matches a verified entry. That is an
+  upper bound: the free-RAM test has not been run on every one of them yet.
+- The trampoline is about 125 bytes. It can be split across several free RAM
+  runs of at least 8 bytes, joined by `JMP`s, outside the echo buffer and the
+  driver's code.
+- `tools/hook_verify.py` checks candidate reads in Mesen (DSP exchange echo,
+  then the IPL switch). Only the reads that pass are added to the table. A song
+  Mesen cannot load is skipped, not counted as a failure. The check ends each
+  run with `emu.stop`, which is safe only with Mesen's rewind feature turned off.
 
 Loading is incremental. The Exomizer decode runs one block per frame while the
 current song keeps playing. The final upload then blocks for about 1.3 s, and
@@ -151,7 +162,10 @@ regenerate it, run `tools/gfx_scene.py` with Pillow installed.
 Mode 7 uses the low VRAM words for its map and characters, so the sprite tiles
 live above them (name base 2, word $4000). The dice streams in one 2 KB frame
 every four vblanks. The floor scrolls through a per-line HDMA table in WRAM
-bank $7F. The code is in `asm/ocp_gfx.s`.
+bank $7F. The floor also fades towards the horizon: HDMA channel 4 writes a
+fixed colour to $2132 on every line, and colour math subtracts it from BG1
+only, so the sprites keep their colours. The fade strength is `FADE_DARK` in
+`tools/gfx_scene.py`. The code is in `asm/ocp_gfx.s`.
 
 Shuffle picks uniformly at random among the unplayed playlist entries, or
 among all songs when the playlist is empty. A playlist entry counts as played
@@ -199,8 +213,9 @@ that play the same note do not all draw the same height.
 
 Limits: it follows notes, instruments, pitch and panning but not echo/reverb
 or noise voices, and the band levels are estimates. Songs whose driver cannot
-be hooked still play, but their bars stay empty. The hook needs a run of at
-least 64 zero bytes in the SPC RAM image outside the echo buffer.
+be hooked still play, but their bars stay empty. The hook needs about 125 bytes
+of free RAM outside the echo buffer and the driver's code, which may be split
+across several zero runs.
 
 Build the player with the bundled OpenCubicPlayer font
 (`assets/fonts/font8x8.inc.c`, GPL-2.0, see `assets/fonts/OpenCubicPlayer-NOTICE.txt`):
@@ -232,9 +247,9 @@ Pillow is not needed for normal builds.
 
 ## Known limits
 
-- Only hooked drivers can switch songs. See "Track switching" above.
-- Chrono Trigger is the only game tested for switching. Other games need their
-  own hook search.
+- Only hooked drivers can switch songs. See "Track switching" above. 202
+  driver read sites are verified; about 12,400 songs match them, and the rest
+  of the 34,917 SPC files in the collection are not hookable yet.
 - Hardware behaviour is untested. Mesen was the only emulator used.
 - An earlier Mesen test run released a held D-pad for one frame mid-hold, so
   the cursor moved twice. The cause was not established. The current build

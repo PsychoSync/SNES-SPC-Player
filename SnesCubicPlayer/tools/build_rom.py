@@ -206,7 +206,7 @@ def parse_spc(path: Path) -> SpcInfo:
     ram[0xFFC0:0x10000] = data[EXTRA_RAM_OFFSET:EXTRA_RAM_OFFSET + 64]
     ram_used = len(ram) - ram.count(0)
     dsp = data[DSP_OFFSET:DSP_OFFSET + 128]
-    hook = spc_hook.install_driver_hook(ram, dsp)
+    hook = spc_hook.install_driver_hook(ram, dsp, regs)
     apu = bytes(ram) + dsp + bytes(BLOCK_SIZE - len(dsp))
     profiles = spc_bands.song_profiles(bytes(ram), dsp) if hook == spc_hook.HOOK_FULL else b""
     return SpcInfo(regs, apu, title, game, artist, hook, ram_used,
