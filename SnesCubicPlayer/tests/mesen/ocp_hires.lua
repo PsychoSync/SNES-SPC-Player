@@ -171,8 +171,21 @@ check(function()
         expect((cell(20, col) & 0x3FF) == 0x40, "bars are still on screen")
     end
 end)
+-- The second Select starts the CUBIC scene (graphics mode 2); the third returns to the bars.
 press({ select = true })
-check(function() expect(ram(SPECTRUM) == 1, "Select did not show the bars") end)
+steps[#steps + 1] = {
+    until_ready = function() return ram(0x07A6) == 2 and emu.getState()["ppu.bgMode"] == 7 end,
+    limit = 900,
+}
+wait(60)
+press({ select = true })
+steps[#steps + 1] = {
+    until_ready = function() return ram(0x07A6) == 0 and ram(SPECTRUM) == 1 end,
+    limit = 900,
+}
+check(function()
+    expect(line(1):sub(3, 17) == "Snes SPC Player", "text screen did not come back after the scene")
+end)
 
 -- Holding Down: slow for 3 seconds, then faster and faster.
 steps[#steps + 1] = { pad = { down = true }, hold = 420, wait = 20, name = "hold" }

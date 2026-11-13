@@ -128,9 +128,30 @@ item, Y adds a song to the playlist, and B removes the selected playlist item.
 Holding Up/Down scrolls at a steady rate for three seconds and then
 accelerates. X toggles shuffle; playback always advances automatically and
 consumes unplayed playlist entries first, then falls back to the songs. L/R
-skip to the next item using the active ordering. Select shows or hides the
-spectrum. The `playing:` line scrolls the game, title and artist from the SPC
+skip to the next item using the active ordering. Select cycles the graphics
+modes: text with the spectrum, text without it, and the CUBIC scene (see below),
+then back. The `playing:` line scrolls the game, title and artist from the SPC
 tags; `zip:` shows `LZSS`, `EXO` or `NONE`.
+
+#### CUBIC scene
+
+The scene is the first graphics mode. It is a Mode 7 floor with the CUBIC logo
+and a spinning dice, in 256x224 because Mode 7 has no 512-pixel hi-res mode.
+Song loading, auto-advance, fades and volume keep running in the scene, and
+X, L/R and Select work as in the text screen.
+
+The art is in `assets/graphics`: `cubic_floor_1024.png` (the two-colour floor),
+`cubic_logo_192.png` (the logo, reduced to 15 colours), and `dice_spin/` (16
+frames of 4bpp tiles and a palette). `tools/gfx_scene.py` converts the
+images into `cubic_scene.bin` and `cubic_scene.json`, which `build_rom.py`
+places in the 64 KB bank at `$FF:0000` and passes to the assembler as `GFX_*`
+defines. The committed binary is used by the build and needs no Pillow. To
+regenerate it, run `tools/gfx_scene.py` with Pillow installed.
+
+Mode 7 uses the low VRAM words for its map and characters, so the sprite tiles
+live above them (name base 2, word $4000). The dice streams in one 2 KB frame
+every four vblanks. The floor scrolls through a per-line HDMA table in WRAM
+bank $7F. The code is in `asm/ocp_gfx.s`.
 
 Shuffle picks uniformly at random among the unplayed playlist entries, or
 among all songs when the playlist is empty. A playlist entry counts as played

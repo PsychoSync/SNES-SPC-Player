@@ -8,7 +8,7 @@ PYTHON ?= python3
 .PHONY: test rom ocp-rom mesen clean
 
 test:
-	$(PYTHON) -m unittest tests/test_lzss_codec.py tests/test_rom_map.py tests/test_driver_hook.py tests/test_dual_layer_font.py tests/test_compression_label.py tests/test_ocp_font.py tests/test_ocp_ui.py tests/test_spc_bands.py tests/test_bios_boot.py
+	$(PYTHON) -m unittest tests/test_lzss_codec.py tests/test_rom_map.py tests/test_driver_hook.py tests/test_dual_layer_font.py tests/test_compression_label.py tests/test_ocp_font.py tests/test_ocp_ui.py tests/test_spc_bands.py tests/test_bios_boot.py tests/test_gfx_scene.py
 
 # Usage: make rom SPC_DIR=/path/to/spcs [MODE=hirom|exhirom]
 rom:

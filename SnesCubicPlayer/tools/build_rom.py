@@ -21,7 +21,7 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -36,6 +36,7 @@ from dual_layer_font import (  # noqa: E402
     sanitize_text,
 )
 from lzss_codec import BLOCK_SIZE, lzss_encode_block  # noqa: E402
+import gfx_scene  # noqa: E402
 import ocp_ui  # noqa: E402
 import spc_bands  # noqa: E402
 import spc_hook  # noqa: E402
@@ -46,6 +47,8 @@ ROOT = Path(__file__).resolve().parent.parent
 ASM_MAIN = ROOT / "asm" / "main.s"
 ASM_OCP = ROOT / "asm" / "ocp.s"
 SHIPPING_HEADER = b"SNES CUBIC PLAYER"
+# OCP only: the CUBIC scene's 64 KB bank (CPU $FF:0000). Songs and blobs use the rest.
+GFX_OFF = 0x3F0000
 OCP_HEADER = b"SNES OCP PLAYER"
 ASSET_DIR = ROOT / "assets"
 FONT_DIR = ASSET_DIR / "fonts"
@@ -471,12 +474,13 @@ def write_assets(ocp_font: Path | None = None) -> None:
 
 
 def assemble(n: int, tass: str, asm_path: Path = ASM_MAIN, header: bytes = SHIPPING_HEADER,
-             ocp_font: Path | None = None) -> bytes:
+             ocp_font: Path | None = None, defines: dict[str, int] | None = None) -> bytes:
     write_assets(ocp_font)
     out = BUILD_DIR / f"main_{n}.bin"
+    extra = [arg for k, v in (defines or {}).items() for arg in ("-D", f"{k}={v}")]
     # 64tass prints its banner to stdout; capture it so the JSON on stdout stays clean.
     proc = subprocess.run(
-        [tass, "--m65816", "-b", "-D", f"SONG_COUNT={n}", "-o", str(out), str(asm_path)],
+        [tass, "--m65816", "-b", "-D", f"SONG_COUNT={n}", *extra, "-o", str(out), str(asm_path)],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -526,6 +530,8 @@ def collect_files(inputs: list[str]) -> list[Path]:
 
 def build(args: argparse.Namespace) -> dict:
     m = MAPS[args.mode]
+    if args.ocp_font:
+        m = replace(m, free=((REC_BASE, GFX_OFF),))
     files = collect_files(args.inputs)
     if not files:
         raise BuildError("no SPC files given")
@@ -601,7 +607,13 @@ def build(args: argparse.Namespace) -> dict:
     if ocp_font is not None and not ocp_font.is_file():
         raise BuildError(f"OCP font not found: {ocp_font}")
     asm_path, header = (ASM_OCP, OCP_HEADER) if ocp_font else (ASM_MAIN, SHIPPING_HEADER)
-    code = assemble(fit, tass, asm_path, header, ocp_font)
+    defines = None
+    if ocp_font:
+        gfx_payload, gfx_offsets = gfx_scene.load_payload()
+        defines = gfx_scene.assembler_defines(cpu_address(GFX_OFF), gfx_offsets)
+    code = assemble(fit, tass, asm_path, header, ocp_font, defines)
+    if ocp_font:
+        blobs.append((GFX_OFF, gfx_payload))
     rom = compose_rom(code, records, blobs, m)
     if args.out:
         out = Path(args.out)

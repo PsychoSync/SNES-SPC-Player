@@ -43,6 +43,16 @@ PRELOAD_T       = $0794         ; 16-bit: frames before the end that the next so
 PROG_KEY        = $0796         ; 16-bit: preload bar state last drawn
 LOAD_MUTE       = $0798         ; 16-bit (byte used): 1 while spc_load runs, so the song starts silent
 
+; Graphics modes, cycled by Select (ocp_gfx.s). Scene state lives in WRAM $07A6-$07AF.
+GX_TEXT_SPEC    = 0             ; text screen with the spectrum bars
+GX_TEXT         = 1             ; text screen, bars hidden
+GX_SCENE        = 2             ; CUBIC scene (Mode 7)
+GX_MODE         = $07A6         ; 16-bit: one of the graphics modes above
+GX_SCROLL       = $07A8         ; 16-bit: floor scroll, texel rows (0..1023)
+GX_TICK         = $07AA         ; 16-bit: vblanks until the next dice frame
+GX_DICE_NO      = $07AC         ; 16-bit: dice frame shown (0..15)
+GX_SRC          = $07AE         ; 16-bit: DMA source of the dice frame being uploaded
+
 PLAYLIST_MAX    = 64
 LIST_ROWS       = 10            ; songs and playlist entries visible at once
 FIRST_REPEAT    = 18            ; frames before a held D-pad direction repeats
@@ -131,11 +141,21 @@ ml_delta_ok:
         sta     DELTA
         lda     VBL_CNT
         sta     LAST_VBL
+        lda     GX_MODE
+        cmp     #GX_SCENE
+        beq     ml_scene
         jsr     flush_vram
         jsr     read_pad
         jsr     handle_input
         jsr     ui_tick
         jsr     ui_update
+        bra     ml_common
+ml_scene:
+        jsr     read_pad
+        jsr     gx_input
+        jsr     gx_frame
+        jsr     spec_volume
+ml_common:
         sep     #$20
         .as
         lda     LD_ACTIVE
@@ -153,7 +173,11 @@ ml_no_play:
         jsr     auto_tick
         jsr     prefetch_tick
         jsr     fade_tick
+        lda     GX_MODE
+        cmp     #GX_SCENE
+        beq     ml_loop
         jsr     spec_tick
+ml_loop:
         jmp     main_loop
 
 ; Waits for the start of vblank.
@@ -198,6 +222,8 @@ init_state:
         sta     TIME_F
         sta     CMD_SEQ
         sta     SPEC_VOICE
+        sta     GX_MODE
+        sta     GX_TICK
         sta     SPEC_SIDE
         sta     VOL_DIRTY
         sta     SP_DIRTY
@@ -780,12 +806,9 @@ hi_global:
         sta     STAT_DIRTY
 hg_not_x:
         lda     NEWP
-        and     #$2000                  ; Select
+        and     #$2000                  ; Select cycles text + spectrum, text, CUBIC scene
         beq     hg_not_sel
-        lda     SPECTRUM_ON
-        eor     #$0001
-        sta     SPECTRUM_ON
-        jsr     spec_visibility
+        jsr     gx_cycle
 hg_not_sel:
         lda     NEWP
         and     #$0030                  ; L or R
@@ -1068,6 +1091,7 @@ nmi_read:
         .include "ocp_ui.s"
         .include "ocp_spec.s"
         .include "ocp_play.s"
+        .include "ocp_gfx.s"
         .include "bios_boot.s"
 
 ; ---------------------------------------------------------------------------

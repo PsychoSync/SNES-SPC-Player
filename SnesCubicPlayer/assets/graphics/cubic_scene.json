@@ -1,0 +1,11 @@
+{
+  "dice": 0,
+  "logo_obj": 32768,
+  "floor_idx": 40960,
+  "floor_tpl": 41216,
+  "vofs_base": 42240,
+  "hdma_a": 42913,
+  "hdma_tm": 43586,
+  "pal_obj": 44035,
+  "pal_floor": 44099
+}
