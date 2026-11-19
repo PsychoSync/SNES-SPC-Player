@@ -1,10 +1,12 @@
 """SPC700 hook for track switching and DSP register exchange, for any driver.
 
-A driver that runs its own sequencer writes the DSP and reads its ports all the time. The hook
-is a JMP over the instructions at one such hot site. tools/spc_probe.py finds the site by
-running the driver offline, and the site is only used when its code is in the verified table
-(hook_sites.json). The JMP goes to a trampoline in a free run of SPC RAM, which does the
-following:
+A driver that runs its own sequencer reads its ports all the time. The hook is a JMP over the
+instructions at one of its hot port-0 reads. tools/spc_probe.py finds the sites by running the
+driver offline. The hottest site in the accepted table (hook_sites.json, see tools/hook_verify.py)
+that can take the hook is used. The hook is kept only when
+the driver's DSP write stream stays the same (the probe hashes it), with the exchange's leftover
+port values present (see below), so a hooked song plays the same notes as an unhooked one. The
+JMP goes to a trampoline in RAM the driver never touched in that run, which does the following:
 
 * port 0 = $A5: re-enter the IPL ROM so the next song can be uploaded.
 * port 0 = 0 and port 3 >= $C0: a DSP register exchange (below), then the driver goes on.
@@ -17,36 +19,38 @@ EXCHANGE: the 65816 puts two DSP register numbers in ports 1 and 2, then a comma
 port 3. The SPC writes the first register, reads both registers back into ports 1 and 2 and
 echoes the command byte on port 3. The echo tells the 65816 that the values are valid.
 
-The exchange does not use port 0 as a command: the driver reads that port for its own game
-commands.
+The exchange does not use port 0, which the driver reads for its own game commands. It does
+use ports 1-3, and it leaves its request bytes there. install_driver_hook keeps a hook only when
+the driver's DSP stream is unchanged with those leftover values present.
 
-All the hook's own memory and port accesses are absolute, so the driver's P flag (direct page
-1) does not change what they touch.
+By default the hook's own memory and port accesses are absolute, independent of the P flag.
+The optional fast idle check is only for validated direct-page-zero scheduler entries.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from bisect import bisect_right as _bisect_right
-from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 import spc700
+import spc_accurate
 import spc_probe
 
 HOOK_MAGIC = 0xA5
 EXCHANGE_BASE = 0xC0
 IPL_ENTRY = 0xFFC0
 PROBE_CYCLES = 368_640_000                       # 6 minutes of SPC time (1.024 MHz): the free-RAM test needs the later sections
+MAX_TRIES = 4                                    # hot sites tried per song, hottest first (each try is one probe run)
 
-# Verified read sites: hook_sites.json maps site_key(...) to the read address and its notes.
+# Accepted read sites: hook_sites.json maps site_key(...) to the accepted read and its notes.
 SITE_TABLE = Path(__file__).resolve().parent / "hook_sites.json"
 KEY_BEFORE, KEY_AFTER = 8, 16                     # code bytes around the read that identify the driver
 
-# The trampoline goes into a long run of zeros outside the DSP echo buffer and outside every
-# instruction the walk reaches. Short gaps are not safe: some are live driver variables.
+# The trampoline goes into RAM the probe never touched in its run, outside the DSP echo buffer,
+# the sample data and every instruction the walk reaches. WINDOW_LO keeps it off the zero page
+# and the stack page.
 WINDOW_LO = 0x0200
 WINDOW_END = 0xFFC0
 
@@ -56,8 +60,8 @@ JMP = 0x5F                                        # JMP !abs
 LINK = 3                                          # the JMP that joins two pieces of the trampoline
 MIN_RUN = 8                                       # free runs shorter than this are not used
 
-
 NO_HOOK_OPS = {0x0F, 0x1F, 0x3F, 0x4F, 0x5F, 0x6F, 0x7F, 0xEF, 0xFF}  # BRK JMP CALL PCALL JMP RET RETI SLEEP STOP
+LINGER_PORTS = spc_accurate.LINGER_PORTS
 
 
 def covered_instructions(ram, addr: int, targets: set[int]) -> list[tuple[int, int]] | None:
@@ -86,14 +90,16 @@ def covered_instructions(ram, addr: int, targets: set[int]) -> list[tuple[int, i
 def port0_read_sites(ram, probe: dict) -> list[int]:
     """Instructions that read port 0 ($F4) and that the probe executed, hottest first.
 
-    The trampoline runs the original instruction unchanged, so any form that addresses $00F4
-    (direct or absolute) can take the hook. Only the verifier decides whether it is the idle poll.
+    Only port 0 is used: the exchange (see the module docstring) writes ports 1-3 and would
+    otherwise reach a driver's command reads on those ports.
     """
     hits = []
     for pc, total in probe.get("port_sites", []):
         size = spc700.LENGTHS[ram[pc]]
         operand = [ram[(pc + i) & 0xFFFF] for i in range(1, size)]
-        if (size == 2 and operand == [0xF4]) or (size == 3 and operand == [0xF4, 0x00]):
+        direct = size == 2 and operand == [0xF4]
+        absolute = size == 3 and operand == [0xF4, 0x00]
+        if direct or absolute:
             hits.append((pc, total))
     return [pc for pc, _ in sorted(hits, key=lambda hit: (-hit[1], hit[0]))]
 
@@ -131,20 +137,31 @@ def _reserved(ram, dsp: bytes | None, walk) -> set[int]:
 
 
 def _free_runs(ram, reserved: set[int], untouched: list) -> list[tuple[int, int]]:
-    """(start, length) runs of zero bytes that the probe never touched and that are not reserved."""
+    """(start, length) runs of RAM that the probe never touched and that are not reserved.
+
+    The probe's untouched runs cover six minutes of playback. Any byte value is allowed, since
+    a driver's tables are often non-zero; the hook's transparency check catches a driver that
+    reads a run later.
+    """
     free = bytearray(0x10000)
     for start, length in untouched:
         free[start:start + length] = b"\x01" * length
     runs: list[tuple[int, int]] = []
     start = None
     for i in range(WINDOW_LO, WINDOW_END + 1):
-        ok = i < WINDOW_END and free[i] and ram[i] == 0 and i not in reserved
+        ok = i < WINDOW_END and free[i] and i not in reserved
         if ok and start is None:
             start = i
         elif not ok and start is not None:
             runs.append((start, i - start))
             start = None
     return runs
+
+
+def hot_sites(ram, probe: dict) -> list[int]:
+    """Every instruction the probe executed, most frequent first. The experimental (audio) policy
+    tries these, so a driver without a port-0 read in its loop can still be hooked."""
+    return [pc for pc, _ in sorted(probe.get("exec_sites", []), key=lambda hit: (-hit[1], hit[0]))]
 
 
 def site_key(ram, addr: int) -> str:
@@ -155,7 +172,7 @@ def site_key(ram, addr: int) -> str:
 
 @lru_cache(maxsize=1)
 def verified_sites() -> dict[str, dict]:
-    """The verified table: site_key -> {"addr": int, ...}. Empty when the file is missing."""
+    """The accepted table: site_key -> {"read": ..., "verified": ...}. Empty when the file is missing."""
     if not SITE_TABLE.exists():
         return {}
     return json.loads(SITE_TABLE.read_text())
@@ -217,7 +234,7 @@ def _unit_bytes(unit, labels: dict[str, int]) -> bytes:
     return b""
 
 
-def _trampoline(ram, covered: list[tuple[int, int]]) -> list:
+def _trampoline(ram, covered: list[tuple[int, int]], fast_idle: bool = False) -> list:
     """The trampoline units for a hook over the covered instructions (see _place for the layout)."""
     a = _Asm()
     for name in ("save_a", "save_x", "save_p", "save_dsp"):     # scratch: A, X, PSW, the DSP address
@@ -228,9 +245,12 @@ def _trampoline(ram, covered: list[tuple[int, int]]) -> list:
     a.label("exchange")
     a.ins(0xE5, 0x00F2)                                      # MOV A,!$F2
     a.ins(0xC5, "save_dsp")                                  # MOV !save_dsp,A
-    for src, dst in ((0xF5, 0xF2), (0xF6, 0xF3)):            # register number to $F2, value to $F3
-        a.ins(0xE5, src)
-        a.ins(0xC5, dst)
+    a.ins(0xE5, 0xF5)                                        # first register number (bit 7 = read)
+    a.ins(0xC5, 0xF2)                                        # MOV !$F2,A: sets the DSP address
+    a.branch(0x30, "xread")                                  # BMI: a read leaves the DSP data alone
+    a.ins(0xE5, 0xF6)                                        # a write: the value on port 2 ...
+    a.ins(0xC5, 0xF3)                                        # ... goes to that register
+    a.label("xread")
     a.ins(0xE5, 0xF3)                                        # read the register back ...
     a.ins(0xC5, 0xF5)                                        # ... into port 1
     a.ins(0xE5, 0xF6)                                        # second register number
@@ -245,6 +265,14 @@ def _trampoline(ram, covered: list[tuple[int, int]]) -> list:
 
     # Service: port 0 = 0 with port 3 >= $C0 is an exchange; port 0 = $A5 switches the IPL on.
     a.label("tramp")
+    if fast_idle:
+        # Bit branches preserve flags and all registers on the frequent idle path.
+        for opcode, port, target in ((0xF3, 0xF4, "service"),
+                                     (0xE3, 0xF7, "displaced"),
+                                     (0xC3, 0xF7, "displaced")):
+            a.units.append(("seq", [("raw", bytes((opcode, port, 3))),
+                                    ("abs", JMP, target)]))
+    a.label("service")
     a.ins(0xC5, "save_a")                                    # MOV !save_a,A
     a.ins(0xC9, "save_x")                                    # MOV !save_x,X
     a.raw(0x0D, 0xAE)                                        # PUSH PSW; POP A
@@ -267,6 +295,7 @@ def _trampoline(ram, covered: list[tuple[int, int]]) -> list:
     a.ins(0xE9, "save_x")
     a.raw(0x8E)                                              # POP PSW
 
+    a.label("displaced")
     # The covered instructions, moved here. A relative branch goes last and its taken path
     # jumps on to the target; its not-taken path goes on to the instruction after the run.
     for start, n in covered[:-1]:
@@ -286,13 +315,16 @@ def _trampoline(ram, covered: list[tuple[int, int]]) -> list:
         a.ins(JMP, fall)
 
     a.label("ipl")
+    # Silence the old DSP before IPL takes over and its sample RAM is replaced.
+    a.raw(0x20, 0x8F, 0x6C, 0xF2, 0x8F, 0x60, 0xF3)          # CLRP; FLG = mute/echo-disabled
     a.raw(0xE8, 0x80)                                        # MOV A,#$80
     a.ins(0xC5, 0x00F1)                                      # MOV !$F1,A: IPL ROM on
     a.ins(JMP, IPL_ENTRY)
     return a.units
 
 
-def _place(units: list, runs: list[tuple[int, int]]) -> tuple[list[tuple[int, bytes]], int] | None:
+def _place(units: list, runs: list[tuple[int, int]], *,
+           addresses: dict[str, int] | None = None) -> tuple[list[tuple[int, bytes]], int] | None:
     """Lay the units out across the runs, in order, joining the pieces with JMPs.
 
     Returns ([(address, bytes)], the address of the "tramp" label), or None when the runs are too small.
@@ -326,37 +358,53 @@ def _place(units: list, runs: list[tuple[int, int]]) -> tuple[list[tuple[int, by
         used += size
     pieces.append((base, current))
     placed = [(addr, b"".join(_unit_bytes(unit, labels) for unit in chunk)) for addr, chunk in pieces]
+    if addresses is not None:
+        addresses.update(labels)
     return placed, labels["tramp"]
 
 
+def _transparent(plain_ram: bytes, hooked_ram: bytes, dsp: bytes | None, regs: bytes) -> bool:
+    """True when the hooked song's control registers match the unhooked song's over a minute of
+    playback, with a read exchange's leftover port values in the hooked run (spc_accurate.transparent).
+    The probe's DSP stream is not enough: it missed a hook that silenced a song in the accurate emulator."""
+    return spc_accurate.transparent(spc_accurate.file_from_parts(plain_ram, dsp, regs),
+                                    spc_accurate.file_from_parts(hooked_ram, dsp, regs))
+
+
 def install_driver_hook(ram: bytearray, dsp: bytes | None = None, regs: bytes | None = None,
-                        site: int | None = None, probe: dict | None = None) -> int:
-    """Hook a driver at a hot site and put the trampoline in free RAM.
+                        probe: dict | None = None, site: int | None = None,
+                        gate=None, table: dict | None = None, sites: str = "port0",
+                        fast_idle: bool = False) -> int:
+    """Hook a driver at an accepted port-0 read, if the hook leaves its DSP stream unchanged.
 
     ``regs`` are the SPC header registers (PCl PCh A X Y PSW SP, bytes 0x25..0x2B). ``dsp``
     (the 128 DSP registers) keeps the trampoline out of sample data and the echo buffer.
     ``probe`` is a spc_probe.run result for this RAM; without it the driver is run here.
 
-    Without ``site`` the hot sites the probe finds are tried, hottest first, and only those whose
-    code is in the verified table (hook_sites.json, see site_key) are hooked. ``site`` installs at
-    that address whatever the table says; the verification tool uses it to test candidates.
-    Returns HOOK_FULL (song switching and DSP exchange) or HOOK_NONE; ``ram`` is only modified
-    when the hook is installed.
+    ``sites`` picks the candidate order: "port0" (the port-0 reads, hottest first) or "hot" (any
+    executed instruction, see hot_sites). Only sites whose code is in ``table`` (default: the
+    accepted hook_sites.json, see site_key) are tried, up to MAX_TRIES. ``site`` tries that address
+    whatever the table says; the verifier uses it for candidates. A site is kept only when its
+    trampoline fits in untouched RAM and ``gate(plain_ram, hooked_ram, dsp, regs)`` accepts it
+    (default: the accurate emulator shows the same control registers over a minute of playback,
+    see _transparent). Returns HOOK_FULL (song switching and DSP exchange) or HOOK_NONE;
+    ``ram`` is only modified when the hook is installed.
     """
     if regs is None:
         return HOOK_NONE
     if probe is None:
-        probe = spc_probe.run(spc_probe.image_from_parts(ram, dsp, regs), PROBE_CYCLES)
+        probe = spc_probe.run(spc_probe.image_from_parts(bytes(ram), dsp, regs), PROBE_CYCLES)
     if probe["halted"]:
         return HOOK_NONE
     walk = _walk(ram, regs[0] | regs[1] << 8, regs[6])
     targets = set(walk.targets) | set(probe["targets"])
+    free = None
     if site is not None:
         candidates = [site]
     else:
-        table = verified_sites()
-        candidates = [a for a in port0_read_sites(ram, probe) if site_key(ram, a) in table]
-    free = None
+        table = verified_sites() if table is None else table
+        ordered = hot_sites(ram, probe) if sites == "hot" else port0_read_sites(ram, probe)
+        candidates = [a for a in ordered if site_key(ram, a) in table][:MAX_TRIES]
     for addr in candidates:
         covered = covered_instructions(ram, addr, targets)
         if covered is None:
@@ -364,12 +412,17 @@ def install_driver_hook(ram: bytearray, dsp: bytes | None = None, regs: bytes | 
         if free is None:
             free = sorted(_free_runs(ram, _reserved(ram, dsp, walk), probe.get("free", [])),
                           key=lambda run: -run[1])
-        placed = _place(_trampoline(ram, covered), [run for run in free if run[1] >= MIN_RUN])
+        placed = _place(_trampoline(ram, covered, fast_idle),
+                        [run for run in free if run[1] >= MIN_RUN])
         if placed is None:
             continue
         pieces, entry = placed
+        trial = bytearray(ram)
         for base, data in pieces:
-            ram[base:base + len(data)] = data
-        ram[addr:addr + 3] = bytes([JMP, entry & 0xFF, entry >> 8])
+            trial[base:base + len(data)] = data
+        trial[addr:addr + 3] = bytes([JMP, entry & 0xFF, entry >> 8])
+        if not (gate or _transparent)(bytes(ram), bytes(trial), dsp, regs):
+            continue
+        ram[:] = trial
         return HOOK_FULL
     return HOOK_NONE

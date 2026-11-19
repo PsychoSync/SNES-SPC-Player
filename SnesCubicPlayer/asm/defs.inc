@@ -16,6 +16,11 @@ APUIO3      = $2143
 
 ; Driver hook magic written to port 0 (see tools/build_rom.py HOOK_MAGIC)
 HOOK_MAGIC  = $A5
+NATIVE_FF6   = 1
+NATIVE_KART  = 2
+NATIVE_FOX   = 3
+NATIVE_FF4_SERVICE = 4
+NATIVE_FF4_GAIN = 5
 
 ; WRAM staging. Block k (0..63) of the SPC RAM image lives at
 ; APU_RAM + k*1024; block 64 (DSP registers) lives at SPC_DSP.
@@ -53,7 +58,10 @@ VRAM_DIRTY   = $0331        ; 8-bit, shadows must be copied to VRAM
 PLAY_IDX     = $0332        ; 16-bit, song requested by START
 HOOK_LIVE    = $0334        ; 16-bit, 1 when the loaded driver has the hook
 NEW_HOOK     = $0336        ; 16-bit, hook flag of the song being loaded
-LD_ACTIVE    = $0340        ; 8-bit, 1 while a song is being staged one block per frame
+HOOK_PEND    = $0376        ; 16-bit, 1 while the new driver's hook has not yet echoed a DSP exchange
+HOOK_TRY     = $0378        ; 16-bit, echo attempts left before the hook is given up
+HOOK_TRIES   = 90           ; attempts, one per text-view frame (about 1.5 s)
+LD_ACTIVE    = $0340        ; 8-bit, 1 through staging and the blocking snapshot upload
 LD_ENT       = $0341        ; 16-bit saved ENT_OFF between frames
 LD_DST       = $0343        ; 24-bit saved BLK_DST between frames
 LD_REC       = $0346        ; 24-bit saved REC_PTR between frames
@@ -169,6 +177,20 @@ SP_VR        = $03F8        ; spectrum: |right volume| of the voice
 SP_TMP       = $03FA        ; spectrum: scratch
 SP_CHAN      = $03FC        ; spectrum: right accumulator while the left one is converted
 SP_DIRTY     = $03FE        ; spectrum: a cell was redrawn this frame
+TL_BASE      = $07C0        ; 16-bit: VBL_CNT when the song started (spectrum timeline)
+TL_LEN       = $07C2        ; 16-bit: timeline entries, 0 = the song has no timeline
+TL_IDX       = $07C4        ; 16-bit: entry of the last bar update, 15 a second
+TL_LVL       = $07C6        ; 16-bit scratch: level of the band being set
+TL_RAW       = $07C8        ; 4 bytes: the timeline entry being read
+TL_VOL       = $07CC        ; 8 bytes: voice levels 0..15 of the entry
+TL_KIND      = $07E0        ; 16-bit: 0 legacy envelope timeline, 1 stereo PCM FFT
+NATIVE_ID    = $07D4        ; 16-bit: 0 none, 1 FF6, 2 Kart, 3 Fox, 4 fixed FF4, 5 gain FF4
+NEW_NATIVE   = $07D6        ; 16-bit: adapter of the staged song
+NATIVE_VOL   = $07D8        ; 16-bit: original native music volume
+NEW_NVOL     = $07DA        ; 16-bit: native music volume of the staged song
+HOOK_SLOW    = $07DC        ; 16-bit: service runs at a timer boundary, not a busy poll
+NR_TOKEN     = $07DE        ; 8-bit: native upload block token
+NR_PHASE     = $07DF        ; 8-bit: reset error code (5 ready, 6 transfer, 7 escaped IPL)
 
 ; Direct page (DP must be $0000). Exomizer owns $00-$BB.
 SRC_PTR      = $C0          ; 24-bit ROM source pointer (LZSS and Exomizer)
@@ -185,9 +207,14 @@ REC_LABEL    = $012C        ; record offset of the 32-byte compression label (af
 REC_RAM      = $014C        ; record offset of the 32-byte "SPC RAM USED n/64 KB" text (after the label)
 REC_SECS     = $016C        ; record offset of the u16 song length in seconds (0 = unknown, see build_rom.py)
 REC_CODEC    = $016E        ; record offset of visible codec (0=none, 2=LZSS, 3=EXO)
+REC_SPEC_KIND = $01BF       ; record offset of spectrum timeline format
 REC_PROF     = $016F        ; record offset of the 24-bit address of the song's band profiles (0 = none)
 REC_GAME     = $0174        ; record offset of the 32-byte game title
 REC_ARTIST   = $0194        ; record offset of the 32-byte artist
+REC_SPEC     = $01B8        ; record offset of the 24-bit ROM address of the spectrum timeline (0 = none)
+REC_SPEC_N   = $01BB        ; record offset of the u16 timeline entry count
+REC_NATIVE   = $01BD        ; record offset of the native adapter ID
+REC_NVOL     = $01BE        ; record offset of initial native music volume
 BLK_DST      = $D3          ; 24-bit WRAM address of the current 1 KB block
 BLK_NUM      = $D6          ; 16-bit block counter (0..64)
 BLK_MODE     = $D8          ; 8-bit codec of the current block
@@ -206,3 +233,4 @@ TMP_A        = $F3          ; 16-bit scratch
 TMP_B        = $F5          ; 16-bit scratch
 CS_IDX       = $F7          ; 16-bit, tries made by a colour step
 CS_REF       = $F9          ; 16-bit, BGR555 word the colour step must avoid
+TL_PTR       = $FB          ; 24-bit ROM pointer to the song's spectrum timeline

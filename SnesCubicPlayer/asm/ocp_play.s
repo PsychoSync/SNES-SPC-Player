@@ -45,6 +45,14 @@ play_song:
         sta     NEW_HOOK
         lda     #$00
         sta     NEW_HOOK+1
+        ldy     #REC_NATIVE
+        lda     [REC_PTR],y
+        sta     NEW_NATIVE
+        stz     NEW_NATIVE+1
+        ldy     #REC_NVOL
+        lda     [REC_PTR],y
+        sta     NEW_NVOL
+        stz     NEW_NVOL+1
         ldy     #$0000
 ps_regs:
         lda     [REC_PTR],y
@@ -124,10 +132,6 @@ ps_dispatch:
         jmp     ps_fail
 
 ps_zero:
-        lda     #$08
-        sta     $4300
-        lda     #$80
-        sta     $4301
         rep     #$20
         .al
         lda     #zero_byte
@@ -138,10 +142,6 @@ ps_zero:
         jmp     ps_to_wram
 
 ps_raw:
-        lda     #$00
-        sta     $4300
-        lda     #$80
-        sta     $4301
         rep     #$20
         .al
         lda     SRC_PTR
@@ -292,7 +292,25 @@ ps_done:
 ps_commit:
         sep     #$20
         .as
-        stz     LD_ACTIVE
+        lda     #$01
+        sta     LD_ACTIVE
+        lda     NATIVE_ID
+        cmp     #NATIVE_KART
+        beq     ps_native_reset
+        cmp     #NATIVE_FOX
+        beq     ps_native_reset
+        cmp     #NATIVE_FF6
+        bne     ps_hook_reset
+        lda     #$F0                    ; FF6 interrupt FF, subcommand F0: return to IPL
+        sta     APUIO1
+        lda     #$FF
+        sta     APUIO0
+        bra     ps_no_poke
+ps_native_reset:
+        jsr     native_reset
+        bcc     ps_no_poke
+        jmp     ps_fail
+ps_hook_reset:
         lda     HOOK_LIVE
         beq     ps_no_poke
         ; Tell the hooked driver to re-enter the IPL (see the trampoline in
@@ -300,13 +318,25 @@ ps_commit:
         lda     #HOOK_MAGIC
         sta     APUIO0
 ps_no_poke:
+        lda     NEW_NATIVE
+        cmp     #NATIVE_FF4_SERVICE
+        beq     ps_no_load_mute
+        cmp     #NATIVE_FF4_GAIN
+        bne     ps_load_gain
+ps_no_load_mute:
+        stz     LOAD_MUTE
+        bra     ps_upload
+ps_load_gain:
         lda     NEW_HOOK                ; the song is faded in by spec_volume: start it silent
         and     #$02
         sta     LOAD_MUTE
+ps_upload:
         jsr     spc_load
         stz     LOAD_MUTE
         lda     APU_TRANSFER_SUCCESS
-        beq     ps_fail
+        bne     ps_loaded
+        jmp     ps_fail
+ps_loaded:
         rep     #$30
         .al
         .xl
@@ -315,15 +345,40 @@ ps_no_poke:
         sta     PF_IDX
         lda     NEW_HOOK
         and     #$0001
-        sta     HOOK_LIVE
+        sta     HOOK_PEND               ; hook_confirm sets HOOK_LIVE after the driver's first echo
+        stz     HOOK_LIVE
+        lda     #HOOK_TRIES
+        sta     HOOK_TRY
         lda     NEW_HOOK
         and     #$0002
         lsr     a
         sta     SPECTRUM_CAP
+        lda     NEW_HOOK
+        and     #$0004
+        sta     HOOK_SLOW
+        lda     NEW_NATIVE
+        sta     NATIVE_ID
+        lda     NEW_NVOL
+        sta     NATIVE_VOL
         jsr     spec_song_start
+        lda     NATIVE_ID
+        cmp     #NATIVE_FF6
+        bne     ps_volume_ready
+        lda     #$0001
+        sta     VOL_DIRTY
+ps_volume_ready:
         jsr     pl_mark_played
         jsr     fade_in_start
         stz     TIME_F
+        stz     TIME_SEC
+        stz     PAUSE_MODE
+        stz     PAUSE_TARGET
+        stz     PAUSE_DIRTY
+        stz     SKIP_PENDING
+        lda     VBL_CNT
+        sta     LAST_VBL                ; upload time belongs to neither the new clock nor its FFT
+        lda     #1
+        sta     DELTA
         ; Auto-advance length: REC_SECS * 60 frames, computed as secs*64 - secs*4.
         lda     PLAY_IDX
         sta     TMP_A
@@ -354,6 +409,7 @@ ps_no_poke:
         .as
         lda     #$01
         sta     PF_READY
+        stz     LD_ACTIVE
         plp
         rts
 
@@ -364,6 +420,15 @@ ps_fail:
         beq     ps_fail_play
         ; A failed prefetch leaves the current song playing. PF_IDX stays on
         ; the failed song, so it is not retried until the cursor moves.
+        rep     #$20
+        .al
+        stz     SKIP_PENDING
+        lda     #1
+        sta     STAT_DIRTY
+        sep     #$20
+        .as
+        lda     #9
+        sta     APU_TIMEOUT_CODE
         stz     LD_ACTIVE
         stz     LD_PREFETCH
         stz     PF_READY
@@ -376,8 +441,12 @@ ps_fail_play:
         lda     #$FFFF
         sta     PLAYING
         stz     HOOK_LIVE
+        stz     HOOK_PEND
+        stz     NATIVE_ID
         stz     SPECTRUM_CAP
+        stz     HOOK_SLOW
         stz     FADE_MODE
+        stz     SKIP_PENDING
         lda     #FADE_FULL
         sta     FADE_LVL
         sep     #$20
@@ -461,6 +530,7 @@ pt_still:
 pt_pick:
         ; Auto playback is always active; AUTO_MODE only selects ordering.
         lda     HOOK_LIVE
+        ora     NATIVE_ID
         beq     pt_done
         rep     #$30
         .al
@@ -526,9 +596,33 @@ pt_done:
 ; fade-out starts FADE_OUT_T before the end, and at the end AUTO_NEXT starts.
 auto_tick:
         php
+        rep     #$30
+        .al
+        .xl
+        lda     SKIP_PENDING
+        bne     at_busy_early
+        lda     PAUSE_MODE
+        cmp     #1
+        bne     at_not_paused
+at_busy_early:
+        plp
+        rts
+at_not_paused:
         sep     #$20
         .as
+        lda     NATIVE_ID
+        cmp     #NATIVE_FF4_SERVICE
+        beq     at_service_check
+        cmp     #NATIVE_FF4_GAIN
+        bne     at_control_check
+at_service_check:
         lda     HOOK_LIVE
+        bne     at_hooked
+        plp
+        rts
+at_control_check:
+        lda     HOOK_LIVE
+        ora     NATIVE_ID
         bne     at_hooked
         plp
         rts
@@ -578,8 +672,8 @@ at_count:
         sta     PLAY_T
         lda     FADE_MODE               ; start the fade-out once
         bne     at_fade_done
-        lda     SPECTRUM_CAP
-        beq     at_fade_done            ; no DSP volume control for this song
+        jsr     volume_capable
+        bcc     at_fade_done
         lda     PLAY_LIMIT
         sec
         sbc     FADE_OUT_T
@@ -610,7 +704,7 @@ at_exit:
 
 ; Chooses the next playlist entry: the first unplayed one in order, or a uniformly
 ; random one among the unplayed when shuffling. Entries that cannot be replaced
-; afterwards (no driver hook, or the playing song) count as played for this round.
+; afterwards (no switching controls, or the playing song) count as played for this round.
 ; Carry set if AUTO_NEXT now holds the entry. Entries are marked played when they
 ; start (pl_mark_played), so a pick that is replaced costs nothing.
 pn_playlist:
@@ -814,7 +908,7 @@ pn_exit:
         plp
         rts
 
-; Carry set if song TMP_B has the hook flag (record byte 7). TMP_A is preserved.
+; Carry set if song TMP_B has hook or native switching controls. TMP_A is preserved.
 pn_hooked:
         rep     #$30
         .al
@@ -830,6 +924,10 @@ pn_hooked:
         .as
         ldy     #$0007
         lda     [REC_PTR],y
+        bne     pn_controlled
+        ldy     #REC_NATIVE
+        lda     [REC_PTR],y
+pn_controlled:
         rep     #$30
         .al
         .xl
@@ -869,13 +967,32 @@ plm_hit:
 plm_done:
         rts
 
-; Sets WMADD from WRAM_ADDR and runs DMA channel 0 into WRAM ($2180).
+; Channel 6 is safe in the player/game; the split scene reserves HDMA 0-6,
+; so its synchronous staging transfers share channel 7 with scene OAM/text.
 wram_dma:
         php
+        rep     #$30
+        .al
+        .xl
+        phx
+        ldx     #$0060
+        lda     GX_MODE
+        cmp     #GX_SCENE
+        bne     wd_channel
+        ldx     #$0070
+wd_channel:
         sep     #$20
         .as
+        lda     BLK_MODE
+        bne     wd_copy
+        lda     #$08
+        bra     wd_mode
+wd_copy:
+        lda     #$00
+wd_mode:
+        sta     $4300,x
         lda     #$80
-        sta     $4301
+        sta     $4301,x
         lda     WRAM_ADDR
         sta     $2181
         lda     WRAM_ADDR+1
@@ -883,7 +1000,23 @@ wram_dma:
         lda     WRAM_ADDR+2
         and     #$01
         sta     $2183
-        jsr     dma0_run
+        lda     DMA_SRC
+        sta     $4302,x
+        lda     DMA_SRC+1
+        sta     $4303,x
+        lda     DMA_SRC+2
+        sta     $4304,x
+        lda     DMA_LEN
+        sta     $4305,x
+        lda     DMA_LEN+1
+        sta     $4306,x
+        lda     #$40
+        cpx     #$0070
+        bne     wd_start
+        lda     #$80
+wd_start:
+        sta     $420B
+        plx
         plp
         rts
 

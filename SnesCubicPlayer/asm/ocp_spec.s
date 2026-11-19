@@ -12,6 +12,8 @@
 ; sample's profile along the band axis by its pitch, lowers it by its
 ; envelope and volume, and the loudest voice sets each band. All levels are in
 ; "steps" (two bar lines, 42 / 36 dB), so only small integers are added.
+; A song without a driver hook has no live state to read: its bars follow the
+; per-voice envelope timeline stored in ROM (spec_timeline, tools/spc_timeline.py).
 
 ROW_BARS        = 18
 BAR_ROWS        = 9
@@ -22,7 +24,7 @@ EXTENT_OFFSET   = 30            ; first and last used band inside a profile
 ENV_MIN         = 3             ; envelopes below this are not drawn
 MAX_ATT         = 36            ; a voice attenuated this much is not drawn
 SPC_WAIT        = 600           ; polls of port 3 before an exchange times out
-SP_FALL         = 4             ; lines a bar falls per engine frame (every other frame)
+SP_FALL         = 2             ; lines a bar falls per engine frame (every other frame)
 
 ; Called when a song has just been loaded.
 spec_song_start:
@@ -52,11 +54,71 @@ sss_voices:
         lda     [REC_PTR],y
         and     #$00FF
         sta     SONG_PROF+2
+        ldy     #REC_SPEC_N             ; the spectrum timeline, if the song has one
+        lda     [REC_PTR],y
+        sta     TL_LEN
+        ldy     #REC_SPEC_KIND
+        lda     [REC_PTR],y
+        and     #$00FF
+        sta     TL_KIND
+        ldy     #REC_SPEC
+        lda     [REC_PTR],y
+        sta     TL_PTR
+        ldy     #REC_SPEC+2
+        lda     [REC_PTR],y
+        sep     #$20
+        .as
+        sta     TL_PTR+2
+        rep     #$20
+        .al
+        lda     VBL_CNT
+        sta     TL_BASE
         sep     #$20
         .as
         stz     APUIO3                  ; no stale exchange for the new driver
         rep     #$20
         .al
+        rts
+
+; Called every frame in the text view while a new song's hook is pending. HOOK_LIVE is set only
+; after the driver echoes an exchange: a song whose hook never runs keeps the SPC700 out of the
+; IPL, so a skip would time out. After HOOK_TRIES frames without an echo the song counts as
+; unhooked: no skip, no spectrum, no DSP fade.
+hook_confirm:
+        lda     HOOK_PEND
+        beq     hc_ret
+        sep     #$20                    ; the trampoline answers only when port 0 reads 0 (no command)
+        .as
+        stz     APUIO0
+        rep     #$20
+        .al
+        lda     #$9C8C                  ; read MVOLL and MVOLR (bit 7 set on both)
+        jsr     spc_xchg
+        bcc     hc_echo
+        dec     HOOK_TRY
+        bne     hc_ret
+        stz     HOOK_PEND
+        stz     SPECTRUM_CAP
+        lda     NATIVE_ID
+        cmp     #NATIVE_FF4_SERVICE
+        beq     hc_service_fail
+        cmp     #NATIVE_FF4_GAIN
+        bne     hc_ret
+hc_service_fail:
+        sep     #$20
+        .as
+        lda     #8
+        sta     APU_TIMEOUT_CODE
+        rep     #$20
+        .al
+        lda     #1
+        sta     STAT_DIRTY
+        rts
+hc_echo:
+        stz     HOOK_PEND
+        lda     #$0001
+        sta     HOOK_LIVE
+hc_ret:
         rts
 
 ; Called every frame.
@@ -66,13 +128,20 @@ spec_tick:
         bne     st_on
         rts
 st_on:
+        lda     TL_KIND
+        cmp     #1
+        bne     st_rate
+        lda     TL_IDX
+        cmp     TL_LEN
+        bcc     st_update
+st_rate:
         lda     FRAME_CNT
         and     #$0001
         bne     st_draw
-        jsr     spec_engine             ; even frames: read the DSP, move the bars
-        rts
+st_update:
+        jsr     spec_engine             ; draw new heights before the next vblank, not a frame later
 st_draw:
-        stz     SP_DIRTY                ; odd frames: draw them
+        stz     SP_DIRTY
         stz     SPEC_SIDE
         jsr     spec_draw_panel
         lda     #1
@@ -102,6 +171,9 @@ spc_xchg:
         sta     CMD_SEQ
         sta     APUIO3
         ldx     #SPC_WAIT
+        lda     HOOK_SLOW
+        beq     sx_wait
+        ldx     #4096                   ; bounded wait spans a low-frequency scheduler tick
 sx_wait:
         lda     APUIO3
         cmp     CMD_SEQ
@@ -140,11 +212,221 @@ sp_abs:
 sa_done:
         rts
 
+; Sets TGT_L / TGT_R from the song's spectrum timeline (a song without a driver hook). Each
+; entry is 4 bytes (15 entries a second): byte j holds voice 2j in its high nibble and voice 2j+1
+; in its low nibble, and each band takes the level of one voice (BAND_VOICE). Past the end of the
+; timeline the levels are 0.
+spec_timeline:
+        lda     TL_LEN
+        bne     stl_run
+        rts
+stl_run:
+        lda     VBL_CNT
+        sec
+        sbc     TL_BASE
+        lsr     a
+        lsr     a
+        sta     TL_IDX                  ; 4 frames per entry
+        cmp     TL_LEN
+        bcc     stl_read
+        sep     #$20
+        .as
+        stz     TL_RAW
+        stz     TL_RAW+1
+        stz     TL_RAW+2
+        stz     TL_RAW+3
+        bra     stl_unpack
+stl_read:
+        asl     a
+        asl     a
+        tay
+        sep     #$20
+        .as
+        ldx     #0
+stl_copy:
+        lda     [TL_PTR],y
+        sta     TL_RAW,x
+        iny
+        inx
+        cpx     #4
+        bne     stl_copy
+stl_unpack:
+        lda     TL_RAW
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        sta     TL_VOL
+        lda     TL_RAW
+        and     #$0F
+        sta     TL_VOL+1
+        lda     TL_RAW+1
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        sta     TL_VOL+2
+        lda     TL_RAW+1
+        and     #$0F
+        sta     TL_VOL+3
+        lda     TL_RAW+2
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        sta     TL_VOL+4
+        lda     TL_RAW+2
+        and     #$0F
+        sta     TL_VOL+5
+        lda     TL_RAW+3
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        sta     TL_VOL+6
+        lda     TL_RAW+3
+        and     #$0F
+        sta     TL_VOL+7
+        rep     #$20
+        .al
+        ldy     #0
+stl_band:
+        lda     BAND_VOICE,y
+        and     #$00FF
+        tax
+        lda     TL_VOL,x
+        and     #$00FF
+        asl     a                       ; levels 0..15 become 0..30 steps
+        sta     TL_LVL
+        tya
+        asl     a
+        tax
+        lda     TL_LVL
+        sta     TGT_L,x
+        sta     TGT_R,x
+        iny
+        cpy     #29
+        bne     stl_band
+        rts
+
+BAND_VOICE:                             ; the voice whose level drives each of the 29 bands
+        .byte   0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7
+
+; Recorded stereo PCM FFT: one L/R nibble pair per frequency band, 15 entries/s.
+spec_pcm:
+        stz     SP_VATT
+        lda     NATIVE_ID
+        cmp     #NATIVE_FF6
+        beq     spcm_gain
+        cmp     #NATIVE_KART
+        beq     spcm_index
+        cmp     #NATIVE_FOX
+        beq     spcm_index
+        cmp     #NATIVE_FF4_SERVICE
+        beq     spcm_index
+        lda     SPECTRUM_CAP
+        beq     spcm_index
+spcm_gain:
+        lda     #255
+        jsr     sp_scale_unsigned
+        jsr     sp_fade
+        tax
+        lda     band_att,x
+        and     #$00FF
+        sta     SP_VATT
+spcm_index:
+        lda     VBL_CNT
+        sec
+        sbc     TL_BASE
+        lsr     a
+        lsr     a
+        sta     TL_IDX
+        cmp     TL_LEN
+        bcc     spcm_read
+        rts
+spcm_read:
+        stz     U1
+        .rept 5
+        asl     a
+        rol     U1
+        .endrept
+        sta     U0                      ; 24-bit index * 32
+        lda     TL_IDX
+        asl     a
+        clc
+        adc     TL_IDX
+        sta     U2
+        lda     U0
+        sec
+        sbc     U2                      ; index * 29
+        sta     U0
+        lda     U1
+        sbc     #0
+        sta     U1
+        lda     TL_PTR
+        clc
+        adc     U0
+        sta     PROF_PTR
+        lda     TL_PTR+2
+        and     #$00FF
+        adc     U1
+        sta     PROF_PTR+2
+        ldy     #0
+spcm_band:
+        lda     [PROF_PTR],y
+        and     #$00FF
+        sta     SP_TMP
+        and     #$000F
+        asl     a
+        tax
+        lda     timeline_steps,x
+        sec
+        sbc     SP_VATT
+        bcs     spcm_right
+        lda     #0
+spcm_right:
+        sta     SP_CHAN
+        lda     SP_TMP
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        asl     a
+        tax
+        lda     timeline_steps,x
+        sec
+        sbc     SP_VATT
+        bcs     spcm_left
+        lda     #0
+spcm_left:
+        sta     SP_TMP
+        tya
+        asl     a
+        tax
+        lda     SP_TMP
+        sta     TGT_L,x
+        lda     SP_CHAN
+        sta     TGT_R,x
+        iny
+        cpy     #29
+        bne     spcm_band
+        clc
+        rts
+
 ; Sends the master volume of the song, scaled by VOLUME_LEVEL and the fade level,
 ; to the DSP.
 spec_volume:
         lda     VOL_DIRTY
         beq     sv_ret
+        lda     NATIVE_ID
+        cmp     #$0001
+        beq     sv_native
+        cmp     #NATIVE_FF4_SERVICE
+        beq     sv_clear
+        cmp     #NATIVE_FF4_GAIN
+        bne     sv_generic
+        jmp     sv_gain
+sv_generic:
         lda     SPECTRUM_CAP
         beq     sv_clear
         lda     PLAYING
@@ -169,6 +451,99 @@ sv_clear:
 sv_ret:
         rts
 
+sv_native:
+        lda     PLAYING
+        cmp     #$FFFF
+        beq     sv_clear
+        lda     NATIVE_VOL
+        jsr     sp_scale_unsigned
+        jsr     sp_fade_unsigned
+        sep     #$20
+        .as
+        sta     APUIO2                  ; target music volume; echo decays naturally
+        stz     APUIO1                  ; immediate, not a driver volume envelope
+        lda     #$81
+        sta     APUIO0
+        ldx     #$FFFF                  ; bounded acknowledgement wait, also works between ticks
+sv_native_wait:
+        cmp     APUIO0
+        beq     sv_native_ok
+        dex
+        bne     sv_native_wait
+        lda     #$04                    ; explicit native-command timeout
+        sta     APU_TIMEOUT_CODE
+        rep     #$20
+        .al
+        lda     #$0001
+        sta     STAT_DIRTY
+        rts                            ; leave VOL_DIRTY set so the request is retried
+sv_native_ok:
+        stz     APUIO0
+        lda     APU_TIMEOUT_CODE
+        stz     APU_TIMEOUT_CODE
+        rep     #$20
+        .al
+        and     #$00FF
+        beq     sv_native_clean
+        lda     #$0001
+        sta     STAT_DIRTY
+sv_native_clean:
+        stz     VOL_DIRTY
+        rts
+
+sv_gain:
+        lda     HOOK_LIVE
+        beq     svg_ret
+        lda     VOLUME_LEVEL
+        ldx     PAUSE_TARGET
+        beq     svg_unmuted
+        lda     #0
+svg_unmuted:
+        jsr     sp_fade
+        ora     #$0080
+        sep     #$20
+        .as
+        sta     U0
+        lda     APUIO2
+        inc     a
+        sta     U1
+        sta     APUIO1
+        lda     U0
+        sta     APUIO0
+        ldx     #$FFFF
+svg_wait:
+        lda     APUIO0
+        cmp     U0
+        bne     svg_next
+        lda     APUIO2
+        cmp     U1
+        beq     svg_ok
+svg_next:
+        dex
+        bne     svg_wait
+        stz     APUIO0
+        lda     #4
+        sta     APU_TIMEOUT_CODE
+        rep     #$20
+        .al
+        lda     #1
+        sta     STAT_DIRTY
+svg_ret:
+        rts
+svg_ok:
+        stz     APUIO0
+        lda     APU_TIMEOUT_CODE
+        stz     APU_TIMEOUT_CODE
+        rep     #$20
+        .al
+        and     #$00FF
+        beq     svg_clean
+        lda     #1
+        sta     STAT_DIRTY
+svg_clean:
+        stz     VOL_DIRTY
+        rts
+
 ; A = signed volume byte. Returns the byte scaled by VOLUME_LEVEL / 16 in the
 ; low byte, high byte clear.
 sp_scale:
@@ -179,6 +554,23 @@ sp_scale:
         eor     #$00FF
         inc     a
 ss_mag:
+        jsr     sp_scale_unsigned
+        sta     U1
+        lda     U0
+        cmp     #$0080
+        bcc     ss_done
+        lda     U1
+        eor     #$00FF
+        inc     a
+        and     #$00FF
+        rts
+ss_done:
+        lda     U1
+        rts
+
+; Native music-volume envelopes are unsigned, unlike DSP mixer registers.
+sp_scale_unsigned:
+        and     #$00FF
         sta     U1
         lda     VOLUME_LEVEL
         xba
@@ -193,17 +585,6 @@ ss_mag:
         lsr     a
         lsr     a
         lsr     a
-        sta     U1
-        lda     U0
-        cmp     #$0080
-        bcc     ss_done
-        lda     U1
-        eor     #$00FF
-        inc     a
-        and     #$00FF
-        rts
-ss_done:
-        lda     U1
         rts
 
 ; Reads the voices, raises TGT_L / TGT_R (in steps) and moves the bars.
@@ -216,8 +597,27 @@ se_clr:
         dex
         dex
         bpl     se_clr
-        lda     SPECTRUM_CAP
+        lda     PLAYING
+        cmp     #$FFFF
         beq     se_idle
+        lda     PAUSE_MODE
+        bne     se_idle
+        lda     TL_KIND
+        cmp     #1
+        bne     se_source
+        jsr     spec_pcm
+        bcs     se_pcm_end
+        jmp     se_heights
+se_pcm_end:
+        lda     SPECTRUM_CAP
+        bne     se_live                  ; beyond the recorded window, use real live data if supported
+        jmp     se_heights
+se_source:
+        lda     SPECTRUM_CAP
+        bne     se_cap
+        jsr     spec_timeline           ; no hook: the bars follow the ROM timeline
+        jmp     se_heights
+se_cap:
         lda     PLAYING
         cmp     #$FFFF
         bne     se_live
@@ -383,6 +783,27 @@ se_next:
         beq     se_heights
         jmp     se_voice
 se_heights:
+        stz     U2                      ; natural silence releases; explicit idle/mute clears
+        lda     PLAYING
+        cmp     #$FFFF
+        beq     se_hard_silence
+        lda     NATIVE_ID
+        cmp     #NATIVE_FF4_SERVICE
+        beq     se_release_ready
+        cmp     #NATIVE_FF6
+        beq     se_check_mute
+        lda     SPECTRUM_CAP
+        beq     se_release_ready
+se_check_mute:
+        lda     VOLUME_LEVEL
+        beq     se_hard_silence
+        lda     FADE_MODE
+        beq     se_release_ready
+        lda     FADE_LVL
+        bne     se_release_ready
+se_hard_silence:
+        inc     U2
+se_release_ready:
         ldy     #0
 sh_bar:
         tya
@@ -573,14 +994,22 @@ sh_chan:
 sc_ok:
         asl     a
         sta     U0                      ; target height in lines
-        beq     sc_target
-        jsr     sc_jitter
 sc_target:
         lda     BAR_L,x
         and     #$00FF
         sta     U1                      ; current height
+        lda     U2
+        beq     sc_decay
+        stz     U0
+        bra     sc_rise
+sc_decay:
+        lda     U1
         cmp     U0
         bcc     sc_rise
+        lda     FRAME_CNT
+        and     #1
+        bne     sc_same                 ; keep the slower release while FFT attacks update every pass
+        lda     U1
         sec
         sbc     #SP_FALL
         bmi     sc_rise
@@ -674,8 +1103,8 @@ fade_out_start:
 ; Starts a new song silent and fades it in. A song without DSP volume control
 ; plays at full volume straight away.
 fade_in_start:
-        lda     SPECTRUM_CAP
-        beq     fis_none
+        jsr     volume_capable
+        bcc     fis_none
         stz     FADE_LVL
         lda     FADE_IN_T
         jsr     div_fade
@@ -693,8 +1122,17 @@ fis_none:
 ; Moves the fade level on by DELTA frames and asks spec_volume to write it when
 ; it changed.
 fade_tick:
+        lda     PAUSE_MODE
+        cmp     #1
+        beq     ft_done
         lda     FADE_MODE
         beq     ft_done
+        cmp     #1
+        bne     ft_ready
+        lda     SKIP_PENDING
+        cmp     #1
+        beq     ft_done
+ft_ready:
         lda     FADE_LVL
         sta     U1                      ; level before, to see whether it changed
         lda     DELTA
@@ -786,6 +1224,129 @@ sf_pos:
         rts
 sf_done:
         lda     U1
+        rts
+
+sp_fade_unsigned:
+        and     #$00FF
+        ldx     FADE_MODE
+        beq     sfu_done
+        sep     #$20
+        .as
+        sta     $4202
+        lda     FADE_LVL+1
+        sta     $4203
+        nop
+        nop
+        nop
+        nop
+        lda     $4217
+        rep     #$20
+        .al
+        and     #$00FF
+sfu_done:
+        rts
+
+volume_capable:
+        lda     NATIVE_ID
+        cmp     #NATIVE_FF6
+        beq     vc_yes
+        cmp     #NATIVE_FF4_GAIN
+        beq     vc_yes
+        cmp     #NATIVE_FF4_SERVICE
+        beq     vc_no
+        lda     SPECTRUM_CAP
+        beq     vc_no
+vc_yes:
+        sec
+        rts
+vc_no:
+        clc
+        rts
+
+pause_tick:
+        lda     PAUSE_MODE
+        cmp     #1
+        bne     pau_request
+        lda     TL_BASE
+        clc
+        adc     DELTA
+        sta     TL_BASE
+pau_request:
+        lda     PAUSE_DIRTY
+        beq     pau_done
+        sep     #$20
+        .as
+        lda     LD_ACTIVE
+        beq     pau_load_idle
+        lda     LD_PREFETCH
+        bne     pau_load_idle
+        rep     #$20
+        .al
+        rts
+pau_load_idle:
+        rep     #$20
+        .al
+        lda     NATIVE_ID
+        cmp     #NATIVE_FF6
+        beq     pau_native
+        cmp     #NATIVE_FF4_GAIN
+        bne     pau_unsupported
+        lda     #1
+        sta     VOL_DIRTY
+        jsr     spec_volume
+        lda     VOL_DIRTY
+        bne     pau_done
+        lda     PAUSE_TARGET
+        asl     a
+        bra     pau_applied
+pau_native:
+        sep     #$20
+        .as
+        lda     PAUSE_TARGET
+        sta     APUIO1
+        lda     #$F5
+        sta     APUIO0
+        ldx     #$FFFF
+pau_wait:
+        cmp     APUIO0
+        beq     pau_ack
+        dex
+        bne     pau_wait
+        stz     APUIO0
+        lda     #4
+        sta     APU_TIMEOUT_CODE
+        rep     #$20
+        .al
+        lda     #1
+        sta     STAT_DIRTY
+        rts
+pau_ack:
+        stz     APUIO0
+        stz     APU_TIMEOUT_CODE
+        rep     #$20
+        .al
+        lda     #1
+        sta     VOL_DIRTY
+        lda     PAUSE_TARGET
+pau_applied:
+        sta     PAUSE_MODE
+        stz     PAUSE_DIRTY
+        lda     #1
+        sta     PLAY_DIRTY
+        sta     STAT_DIRTY
+pau_done:
+        rts
+pau_unsupported:
+        stz     PAUSE_DIRTY
+        stz     PAUSE_TARGET
+        sep     #$20
+        .as
+        lda     #8
+        sta     APU_TIMEOUT_CODE
+        rep     #$20
+        .al
+        lda     #1
+        sta     STAT_DIRTY
         rts
 
 ; Select: show the bars, or blank them.
@@ -951,6 +1512,26 @@ sdp_diff:
         bcc     sdp_start
         jmp     sdp_next
 sdp_start:
+        lda     SP_HL
+        lsr     a
+        sta     SP_SL
+        asl     a
+        asl     a
+        asl     a
+        clc
+        adc     SP_SL
+        adc     SP_R
+        sta     SP_SL                  ; nine precomputed row contributions per height
+        lda     SP_HR
+        lsr     a
+        sta     SP_SR
+        asl     a
+        asl     a
+        asl     a
+        clc
+        adc     SP_SR
+        adc     SP_R
+        sta     SP_SR
         lda     SP_R
         asl     a
         asl     a
@@ -973,38 +1554,15 @@ sdp_start:
         adc     SP_COL
         sta     SP_MAP
 sdp_row:
-        lda     SP_HL
-        jsr     sp_state
-        sta     SP_SL
-        lda     SP_HR
-        jsr     sp_state
-        sta     SP_SR
-        lda     SP_R
-        bne     sdp_calc
-        lda     SP_HL                   ; full-height bars get a red cap
-        cmp     #72
-        bne     sdp_cap_r
-        lda     #CAP_STATE
-        sta     SP_SL
-sdp_cap_r:
-        lda     SP_HR
-        cmp     #72
-        bne     sdp_calc
-        lda     #CAP_STATE
-        sta     SP_SR
-sdp_calc:
-        lda     SP_SL
-        asl     a
-        tax
-        lda     SP_R
-        beq     sdp_mul6
-        lda     bar_mul5,x
-        bra     sdp_mul
-sdp_mul6:
-        lda     bar_mul6,x
-sdp_mul:
+        ldx     SP_SL
+        lda     GFX_BAR_LEFT,x
+        and     #$00FF
+        sta     U2
+        ldx     SP_SR
+        lda     GFX_BAR_RIGHT,x
+        and     #$00FF
         clc
-        adc     SP_SR
+        adc     U2
         asl     a
         sta     U2
         lda     SP_R
@@ -1023,6 +1581,8 @@ sdp_mul:
         sec
         sbc     #8
         sta     SP_OFF
+        inc     SP_SL
+        inc     SP_SR
         inc     SP_R
         lda     SP_R
         cmp     U5

@@ -8,7 +8,7 @@ RELEASE_BASE := build/SNES-SPC-Player-Builder-$(VERSION)-universal
 # Both must be universal (arm64 and x86_64). Homebrew on Intel installs x86_64-only copies, which are rejected.
 EXOMIZER_SRC ?= $(shell command -v exomizer)
 TASS_SRC ?= $(shell command -v 64tass)
-# The OpenCubicPlayer font for the experimental player, with its GPL-2.0 notice. Lives in the player folder.
+# The OpenCubicPlayer font and its GPL-2.0 notice.
 OCP_FONT_SRC ?= ../../assets/fonts/font8x8.inc.c
 OCP_FONT_NOTICE ?= ../../assets/fonts/OpenCubicPlayer-NOTICE.txt
 OCP_FONT_LICENSE ?= ../../assets/fonts/OpenCubicPlayer-GPL-2.0.txt
@@ -29,6 +29,9 @@ app:
 	chmod 755 "$(APP_BUNDLE)/Contents/Resources/exomizer"
 	cp "$(TASS_SRC)" "$(APP_BUNDLE)/Contents/Resources/64tass"
 	chmod 755 "$(APP_BUNDLE)/Contents/Resources/64tass"
+	$(CC) -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -std=c99 -O2 \
+		../../tools/spc_probe.c -o "$(APP_BUNDLE)/Contents/Resources/spc_probe"
+	lipo "$(APP_BUNDLE)/Contents/Resources/spc_probe" -verify_arch arm64 x86_64
 	mkdir -p "$(APP_BUNDLE)/Contents/Resources/Licenses"
 	cp Licenses/EXOMIZER-NOTICE.txt Licenses/TASS64-NOTICE.txt Licenses/TASS64-LICENSE-*.txt Sources/CGme/LICENSE-GME.txt "$(APP_BUNDLE)/Contents/Resources/Licenses/"
 	@test -f "$(OCP_FONT_SRC)" || { echo "error: $(OCP_FONT_SRC) not found" >&2; exit 1; }
@@ -44,7 +47,7 @@ run: app
 release: app
 	rm -f "$(RELEASE_BASE).zip" "$(RELEASE_BASE).zip.sha256"
 	ditto -c -k --sequesterRsrc --keepParent "$(APP_BUNDLE)" "$(RELEASE_BASE).zip"
-	shasum -a 256 "$(RELEASE_BASE).zip" > "$(RELEASE_BASE).zip.sha256"
+	cd build && shasum -a 256 "$(notdir $(RELEASE_BASE)).zip" > "$(notdir $(RELEASE_BASE)).zip.sha256"
 	@echo "Release: $(RELEASE_BASE).zip"
 
 clean:

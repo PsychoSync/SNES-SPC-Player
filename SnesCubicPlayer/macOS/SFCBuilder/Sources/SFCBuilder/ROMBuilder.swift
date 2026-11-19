@@ -59,6 +59,8 @@ enum ROMBuilder {
         let romBytesFree: Int?
         let output: String?
         let blockModes: [String: Int]?
+        let fftSpectrum: Bool?
+        let controlDetails: [String: Int]?
         let message: String?
 
         /// True when every song fits in the ROM.
@@ -81,6 +83,12 @@ enum ROMBuilder {
             }
             if let skipped = skippedInvalid, !skipped.isEmpty {
                 lines.append("Skipped (not valid SPC files): \(skipped.joined(separator: ", "))")
+            }
+            if fftSpectrum == false {
+                lines.append("Prerecorded FFT spectrum is unavailable without a local IPL dump.")
+            }
+            if let uncontrolled = controlDetails?["uncontrolled"], uncontrolled > 0 {
+                lines.append("\(uncontrolled) song(s) lack validated playback controls. Switching away from those songs may require resetting the console.")
             }
             return lines.joined(separator: "\n")
         }
@@ -151,6 +159,10 @@ enum ROMBuilder {
         process.currentDirectoryURL = project
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin"
+        let probe = resources.appendingPathComponent("spc_probe")
+        if FileManager.default.isExecutableFile(atPath: probe.path) {
+            environment["SSPB_SPC_PROBE"] = probe.path
+        }
         process.environment = environment
         process.standardOutput = stdout
         process.standardError = stderr
@@ -187,7 +199,7 @@ enum ROMBuilder {
             "--json"
         ]
         if let font {
-            arguments += ["--ocp-font", font.path]
+            arguments += ["--ocp-font", font.path, "--hook-policy", "release"]
         }
         if fitFirst { arguments.append("--fit-first") }
         if let output {

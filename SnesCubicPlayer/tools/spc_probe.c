@@ -65,7 +65,7 @@ static uint16_t cur_pc;
 static int taken, phase2;
 static uint64_t cycles_total, late_from;
 static uint64_t dsp_writes, dsp_writes_phase2;
-static uint32_t dsp_hits[RAM_SIZE], dsp_late[RAM_SIZE], port_hits[RAM_SIZE];
+static uint32_t dsp_hits[RAM_SIZE], dsp_late[RAM_SIZE], port_hits[RAM_SIZE], exec_hits[RAM_SIZE];
 static uint8_t target_seen[RAM_SIZE];
 static uint8_t touched[RAM_SIZE];                 /* CPU accesses (fetch, read, write, stack) */
 #define RING 200
@@ -667,6 +667,7 @@ static void step(void) {
         return;
     }
     cur_pc = PC;
+    exec_hits[cur_pc]++;
     uint8_t op = fetch();
     ring_pc[ring_at % RING] = cur_pc;
     ring_op[ring_at % RING] = op;
@@ -701,6 +702,13 @@ static void print_json(uint64_t c1, uint64_t c2) {
     for (int pc = 0; pc < RAM_SIZE; pc++) {
         if (!port_hits[pc]) continue;
         printf("%s[%d,%u]", first ? "" : ",", pc, port_hits[pc]);
+        first = 0;
+    }
+    printf("],\"exec_sites\":[");
+    first = 1;
+    for (int pc = 0; pc < RAM_SIZE; pc++) {
+        if (!exec_hits[pc]) continue;
+        printf("%s[%d,%u]", first ? "" : ",", pc, exec_hits[pc]);
         first = 0;
     }
     printf("],\"targets\":[");

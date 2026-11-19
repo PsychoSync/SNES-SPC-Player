@@ -1,0 +1,34 @@
+--- a/spc700.sinc
++++ b/spc700.sinc
+@@ -53,2 +53,3 @@
+-ADDR8: 	imm8 	is imm8 	{ local tmp:2 = zext(imm8:1); export *:2 tmp; }
+-ADDR16: imm16 	is imm16	{ export *:2 imm16; }
++ADDR8: 	imm8 	is imm8 	{ local tmp:2 = zext(imm8:1); export tmp; }
++ADDR16: imm16 	is imm16	{ local tmp:2 = imm16; export tmp; }
++TARGET16: imm16 is imm16 { export *:2 imm16; }
+--- a/spc700-native.slaspec
++++ b/spc700-native.slaspec
+@@ -176,4 +176,3 @@
+ :MOV ADDR8,X is op=0xD8 & X; ADDR8 {
+-	local addr:2 = ADDR8 + zext(X);
+-	*:1 addr = X;
++	*:1 ADDR8 = X;
+ }
+@@ -190,4 +189,3 @@
+ :MOV ADDR8,Y is op=0xCB & Y; ADDR8 {
+-	local addr:2 = ADDR8 + zext(Y);
+-	*:1 addr = Y;
++	*:1 ADDR8 = Y;
+ }
+@@ -1307,3 +1305,3 @@
+ 
+-:JMP "!"^ADDR16 is op=0x5F; ADDR16 { goto ADDR16; }
++:JMP "!"^TARGET16 is op=0x5F; TARGET16 { goto TARGET16; }
+ 
+@@ -1315,4 +1313,4 @@
+-:CALL ADDR16 is op=0x3F; ADDR16 {
++:CALL TARGET16 is op=0x3F; TARGET16 {
+ 	#push16(&:2 inst_next);
+-	call ADDR16;
++	call TARGET16;
+ }

@@ -1,0 +1,350 @@
+{
+  "02950dc3b3e5f711a11ea757314f9666": {
+    "read": "$02FF (107_Challenge_of_Devils.spc)",
+    "verified": "audio: level 0.118 dB, corr 0.9995, drift 0.0 ms over 120 s"
+  },
+  "060c2f12933a3aa327a2523ce4d356fe": {
+    "read": "$046A (106_Beyond_the_Colosseum.spc)",
+    "verified": "audio: level 0.107 dB, corr 0.9938, drift 0.0 ms over 120 s"
+  },
+  "09c82050e115c046819ee2edbb8f1924": {
+    "read": "$0869 (043_Valley.spc)",
+    "verified": "audio: level 0.879 dB, corr 0.988, drift 0.0 ms over 120 s"
+  },
+  "0f1a1f5d4d26bb461a1a3251b3c71788": {
+    "read": "$0940 (103_Ground_Zero.spc)",
+    "verified": "audio: level 0.227 dB, corr 0.9996, drift 0.0 ms over 120 s"
+  },
+  "1865541dbc2dfada34aaf8055f217fae": {
+    "read": "$02EE (066_Fond_Memories.spc)",
+    "verified": "audio: level 0.254 dB, corr 0.9971, drift 0.0 ms over 120 s"
+  },
+  "1908d6b91227d3d9d3c4a21238f7a01c": {
+    "read": "$0932 (104_Neo_Kobe_Steel_Factory.spc)",
+    "verified": "audio: level 0.333 dB, corr 0.9993, drift 0.0 ms over 120 s"
+  },
+  "19b9a4943cda76af7d67adb332130775": {
+    "read": "$2F9A (024_Corridors_of_Time.spc)",
+    "verified": "audio: level 0.101 dB, corr 0.9995, drift 0.0 ms over 120 s"
+  },
+  "1a9a812dea999da0596317c5b9bf0758": {
+    "read": "$027C (067_Into_the_Thick_of_it.spc)",
+    "verified": "audio: level 0.413 dB, corr 0.993, drift 10.0 ms over 120 s"
+  },
+  "1f669fd49f1ed4938dcda648aeb7d28a": {
+    "read": "$0473 (086_Flower_Garden.spc)",
+    "verified": "audio: level 0.303 dB, corr 0.9994, drift 0.0 ms over 120 s"
+  },
+  "21312f98da80f41caa08e80d550eb600": {
+    "read": "$0D62 (000_Fortress_City.spc)",
+    "verified": "audio: level 0.575 dB, corr 0.9781, drift 0.0 ms over 120 s"
+  },
+  "22af77a26bf91e602790d5079493207c": {
+    "read": "$0446 (086_Flower_Garden.spc)",
+    "verified": "audio: level 0.871 dB, corr 0.998, drift 0.0 ms over 120 s"
+  },
+  "280be70c15e44322d59ae8f3011ee899": {
+    "read": "$02D6 (063_Fear_of_the_Heavens.spc)",
+    "verified": "audio: level 0.934 dB, corr 0.9998, drift 20.0 ms over 120 s"
+  },
+  "2af675c6bce8e5d98417dbd7f991f5e7": {
+    "read": "$0779 (080_Forest_of_Monsters.spc)",
+    "verified": "audio: level 0.067 dB, corr 0.9999, drift 0.0 ms over 120 s"
+  },
+  "2b7d5ca78fd0641e7512d097386e9073": {
+    "read": "$0503 (079_Asteroid__Venom_Orbital.spc)",
+    "verified": "audio: level 0.794 dB, corr 0.9933, drift 0.0 ms over 120 s"
+  },
+  "32b9ad1a06f3c5c001c691a1eee7e433": {
+    "read": "$0943 (103_Ground_Zero.spc)",
+    "verified": "audio: level 0.227 dB, corr 0.9996, drift 0.0 ms over 120 s"
+  },
+  "35283c7cadf306e4aa6269ad5eba0abb": {
+    "read": "$0956 (103_Ground_Zero.spc)",
+    "verified": "audio: level 0.055 dB, corr 1.0, drift 0.0 ms over 120 s"
+  },
+  "371e567fbceecf401d6e4021cb65ca4f": {
+    "read": "$0643 (050_Mario_Paint.spc)",
+    "verified": "audio: level 0.075 dB, corr 1.0, drift 0.0 ms over 120 s"
+  },
+  "3d9e9d863267413ca81104878bee2ae2": {
+    "read": "$083C (043_Valley.spc)",
+    "verified": "audio: level 0.995 dB, corr 0.9854, drift 0.0 ms over 120 s"
+  },
+  "48e9cd008a0efeb8562c2f6ed0bb9a25": {
+    "read": "$063A (122_Sunrise__Onett_Theme.spc)",
+    "verified": "audio: level 0.712 dB, corr 0.9991, drift 0.0 ms over 120 s"
+  },
+  "4a108223f7fb66d3fa88d51c402db9c2": {
+    "read": "$077C (080_Forest_of_Monsters.spc)",
+    "verified": "audio: level 0.067 dB, corr 0.9999, drift 0.0 ms over 120 s"
+  },
+  "4a4c545aae725550a77df05864ddfdec": {
+    "read": "$02CD (066_Fond_Memories.spc)",
+    "verified": "audio: level 0.254 dB, corr 0.9971, drift 0.0 ms over 120 s"
+  },
+  "4a5b15e16e5d0029dc081f9d25735b7b": {
+    "read": "$054C (122_Sunrise__Onett_Theme.spc)",
+    "verified": "audio: level 0.949 dB, corr 0.9983, drift 0.0 ms over 120 s"
+  },
+  "4bab1efa86028cd26226ef32df4b25d1": {
+    "read": "$0275 (029_Searching_for_Friends.spc)",
+    "verified": "audio: level 0.861 dB, corr 0.9871, drift 20.0 ms over 120 s"
+  },
+  "4e47ce262ce58e61b40e320e513971c7": {
+    "read": "$049F (080_Forest_of_Monsters.spc)",
+    "verified": "audio: level 0.076 dB, corr 0.9998, drift 0.0 ms over 120 s"
+  },
+  "4f5a73788d29ed99fb85f05ea99e6e30": {
+    "read": "$02D7 (063_Fear_of_the_Heavens.spc)",
+    "verified": "audio: level 0.934 dB, corr 0.9998, drift 20.0 ms over 120 s"
+  },
+  "4fbe16665b43c215cbd53eb2dd85b7f1": {
+    "read": "$0887 (056_Awakening_Dal_Gren.spc)",
+    "verified": "audio: level 0.355 dB, corr 0.9981, drift 0.0 ms over 120 s"
+  },
+  "58451ba03934bb79062fb746d1ff8659": {
+    "read": "$0579 (122_Sunrise__Onett_Theme.spc)",
+    "verified": "audio: level 0.711 dB, corr 0.9989, drift 0.0 ms over 120 s"
+  },
+  "5e467cc8987baf01ca2a07cd6a56ce6c": {
+    "read": "$04F5 (079_Asteroid__Venom_Orbital.spc)",
+    "verified": "audio: level 0.822 dB, corr 0.9935, drift 0.0 ms over 120 s"
+  },
+  "6132ef81e6450d5ab9c36c41ee5bdc3f": {
+    "read": "$04BC (004_Bloodpool__Casandora.spc)",
+    "verified": "audio: level 0.041 dB, corr 1.0, drift 0.0 ms over 120 s"
+  },
+  "623019acc95725900383413d0c1a34c2": {
+    "read": "$0893 (128_The_Final_Battle.spc)",
+    "verified": "audio: level 0.816 dB, corr 0.9702, drift 30.0 ms over 120 s"
+  },
+  "641634b9a78044c82456626e369556ac": {
+    "read": "$0640 (050_Mario_Paint.spc)",
+    "verified": "audio: level 0.075 dB, corr 1.0, drift 0.0 ms over 120 s"
+  },
+  "65780b95ccdb5026f795530b90d8f593": {
+    "read": "$0460 (004_Bloodpool__Casandora.spc)",
+    "verified": "audio: level 0.079 dB, corr 0.9998, drift 0.0 ms over 120 s"
+  },
+  "6aca39543f3a85b9e8b09e3d9fe96b84": {
+    "read": "$02FC (107_Challenge_of_Devils.spc)",
+    "verified": "audio: level 0.099 dB, corr 0.9996, drift 0.0 ms over 120 s"
+  },
+  "6bcd5db85bc1d592e409a35334a0feb8": {
+    "read": "$0440 (004_Bloodpool__Casandora.spc)",
+    "verified": "audio: level 0.675 dB, corr 0.9886, drift 0.0 ms over 120 s"
+  },
+  "6c3352d0952b78ff7ae1a13075aa51de": {
+    "read": "$08FD (043_Valley.spc)",
+    "verified": "audio: level 0.96 dB, corr 0.9842, drift 0.0 ms over 120 s"
+  },
+  "6e792efa2866268ad84a07036b7df9d5": {
+    "read": "$055B (053_Data_Robot.spc)",
+    "verified": "audio: level 0.734 dB, corr 0.9976, drift 0.0 ms over 120 s"
+  },
+  "73d7de93415f379e78333066bf2869da": {
+    "read": "$04F2 (079_Asteroid__Venom_Orbital.spc)",
+    "verified": "audio: level 0.822 dB, corr 0.9935, drift 0.0 ms over 120 s"
+  },
+  "79b67cc9ec6721270633b253e3397d65": {
+    "read": "$0480 (079_Asteroid__Venom_Orbital.spc)",
+    "verified": "audio: level 0.854 dB, corr 0.9935, drift 0.0 ms over 120 s"
+  },
+  "7ee5b386e2dc24386df4cac823e45254": {
+    "read": "$04A7 (080_Forest_of_Monsters.spc)",
+    "verified": "audio: level 0.084 dB, corr 0.9997, drift 0.0 ms over 120 s"
+  },
+  "7f01edeaf871088d1ee89066f3f6ae7a": {
+    "read": "$08A0 (056_Awakening_Dal_Gren.spc)",
+    "verified": "audio: level 0.377 dB, corr 0.9978, drift 0.0 ms over 120 s"
+  },
+  "860a1092f3aaebe75345170e5bd9937e": {
+    "read": "$0946 (105_The_Final_Gauntlet_Part_2.spc)",
+    "verified": "audio: level 0.175 dB, corr 0.9999, drift 0.0 ms over 120 s"
+  },
+  "861cbc0bc17bf586d42082e9ab55be28": {
+    "read": "$062D (122_Sunrise__Onett_Theme.spc)",
+    "verified": "audio: level 0.662 dB, corr 0.9991, drift 0.0 ms over 120 s"
+  },
+  "88688686935946224a5fe4fdc45dd7cc": {
+    "read": "$09E1 (031_New_Continent.spc)",
+    "verified": "audio: level 0.145 dB, corr 0.9998, drift 0.0 ms over 120 s"
+  },
+  "8d7a4854b55fdf24626ba236d1f4f864": {
+    "read": "$02EF (066_Fond_Memories.spc)",
+    "verified": "audio: level 0.254 dB, corr 0.9971, drift 0.0 ms over 120 s"
+  },
+  "90f4e91d7703cab735eb468e9e8d5bf0": {
+    "read": "$2F9B (024_Corridors_of_Time.spc)",
+    "verified": "audio: level 0.101 dB, corr 0.9995, drift 0.0 ms over 120 s"
+  },
+  "96bb9a623d7cc86f912ef29c80d9e400": {
+    "read": "$07B7 (109_Forest_Interlude.spc)",
+    "verified": "audio: level 0.221 dB, corr 0.9994, drift 0.0 ms over 120 s"
+  },
+  "98a798d12a5ef6afbea99dcd11149e58": {
+    "read": "$054A (050_Mario_Paint.spc)",
+    "verified": "audio: level 0.671 dB, corr 0.9994, drift 0.0 ms over 120 s"
+  },
+  "a09b0b86aa6628b2f2ebd13b017c98bc": {
+    "read": "$02D8 (063_Fear_of_the_Heavens.spc)",
+    "verified": "audio: level 0.934 dB, corr 0.9998, drift 20.0 ms over 120 s"
+  },
+  "a37f779632323a129a8b09d4257e1d16": {
+    "read": "$08C4 (057_Bright_Homeland.spc)",
+    "verified": "audio: level 0.912 dB, corr 0.9622, drift 0.0 ms over 120 s"
+  },
+  "a83d26c8e5e6b23f743fa8db914d4d43": {
+    "read": "$060C (000_Fortress_City.spc)",
+    "verified": "audio: level 0.576 dB, corr 0.9798, drift 0.0 ms over 120 s"
+  },
+  "a8b78fde2ffb949a8418a04a5a1b5a8e": {
+    "read": "$04BA (004_Bloodpool__Casandora.spc)",
+    "verified": "audio: level 0.041 dB, corr 1.0, drift 0.0 ms over 120 s"
+  },
+  "aab2406af85cdf9c5c120ec98f515683": {
+    "read": "$0900 (043_Valley.spc)",
+    "verified": "audio: level 0.96 dB, corr 0.9842, drift 0.0 ms over 120 s"
+  },
+  "ac27777c1a5ebd72ea298bd570f571b1": {
+    "read": "$0558 (053_Data_Robot.spc)",
+    "verified": "audio: level 0.734 dB, corr 0.9976, drift 0.0 ms over 120 s"
+  },
+  "acfd2a8b47cb53325e99db8a5051eabf": {
+    "read": "$0685 (109_Forest_Interlude.spc)",
+    "verified": "audio: level 0.007 dB, corr 1.0, drift 0.0 ms over 120 s"
+  },
+  "ad33f7cc4aa2492bbae2deb70f4e3027": {
+    "read": "$085B (090_Trading_Village_of_Redmont.spc)",
+    "verified": "audio: level 0.633 dB, corr 0.981, drift 0.0 ms over 120 s"
+  },
+  "ad5c793f8ce4d9d001b37e4fdf724fc4": {
+    "read": "$029C (020_To_Far_Away_Times.spc)",
+    "verified": "audio: level 0.315 dB, corr 0.9983, drift 10.0 ms over 120 s"
+  },
+  "ae3c74c7dab3a81de712be291ea7a0ea": {
+    "read": "$08F6 (090_Trading_Village_of_Redmont.spc)",
+    "verified": "audio: level 0.573 dB, corr 0.9835, drift 0.0 ms over 120 s"
+  },
+  "afd2a3c69303259e30fec71f45815e0e": {
+    "read": "$084D (093_Ilvern_Ruins.spc)",
+    "verified": "audio: level 0.504 dB, corr 0.9971, drift 0.0 ms over 120 s"
+  },
+  "b00d74cd1811610005c8e13c8de368a8": {
+    "read": "$0300 (107_Challenge_of_Devils.spc)",
+    "verified": "audio: level 0.118 dB, corr 0.9995, drift 0.0 ms over 120 s"
+  },
+  "b0ad8c80ec11fa5a782d581e639a877b": {
+    "read": "$02E5 (066_Fond_Memories.spc)",
+    "verified": "audio: level 0.254 dB, corr 0.9971, drift 0.0 ms over 120 s"
+  },
+  "b242ab27cf91b331dfbe9e18b2218b09": {
+    "read": "$0506 (079_Asteroid__Venom_Orbital.spc)",
+    "verified": "audio: level 0.794 dB, corr 0.9933, drift 0.0 ms over 120 s"
+  },
+  "b3dd33b766ce408db6034413eff4ccb4": {
+    "read": "$087A (088_Title_Screen.spc)",
+    "verified": "audio: level 0.127 dB, corr 1.0, drift 0.0 ms over 120 s"
+  },
+  "b5240512e77b8cd35036e79dcc471711": {
+    "read": "$0CAF (067_Into_the_Thick_of_it.spc)",
+    "verified": "audio: level 0.414 dB, corr 0.9928, drift 10.0 ms over 120 s"
+  },
+  "b8d29d7cf669aa418672e70e0130d490": {
+    "read": "$0899 (132_Land_of_Dwarves.spc)",
+    "verified": "audio: level 0.753 dB, corr 0.9969, drift 20.0 ms over 120 s"
+  },
+  "ba94d02b2f51ec88dd6c0ddc8233a754": {
+    "read": "$13C2 (131_Dancing_Calcobrina.spc)",
+    "verified": "audio: level 0.809 dB, corr 0.9931, drift 10.0 ms over 120 s"
+  },
+  "bca9801f1656d14818a5427c4fbae244": {
+    "read": "$1734 (115_Entrance.spc)",
+    "verified": "audio: level 0.813 dB, corr 0.9931, drift 0.0 ms over 120 s"
+  },
+  "c077f3cddc56c2f93ae56e403393f10c": {
+    "read": "$1731 (115_Entrance.spc)",
+    "verified": "audio: level 0.814 dB, corr 0.9931, drift 0.0 ms over 120 s"
+  },
+  "c23bda0d8ce2b28fb86d7e56825886e7": {
+    "read": "$085E (090_Trading_Village_of_Redmont.spc)",
+    "verified": "audio: level 0.633 dB, corr 0.981, drift 0.0 ms over 120 s"
+  },
+  "c7674df6473f288774cbfdded27c4a98": {
+    "read": "$08F9 (090_Trading_Village_of_Redmont.spc)",
+    "verified": "audio: level 0.573 dB, corr 0.9835, drift 0.0 ms over 120 s"
+  },
+  "ca3d7f6218df9c99de92bcf2ca11e63b": {
+    "read": "$18BC (103_Ground_Zero.spc)",
+    "verified": "audio: level 0.046 dB, corr 1.0, drift 0.0 ms over 120 s"
+  },
+  "cb2843a05e03a413d16f9b55e13d8002": {
+    "read": "$11C6 (016_Cemetery.spc)",
+    "verified": "audio: level 0.097 dB, corr 0.9999, drift 0.0 ms over 120 s"
+  },
+  "cd92aa28f17f71811c4648434dc13a06": {
+    "read": "$17B0 (047_Last_Battle.spc)",
+    "verified": "audio: level 0.062 dB, corr 0.9999, drift 0.0 ms over 120 s"
+  },
+  "ce718b409a644e73a096d7b1a7941b38": {
+    "read": "$087C (056_Awakening_Dal_Gren.spc)",
+    "verified": "audio: level 0.355 dB, corr 0.9981, drift 0.0 ms over 120 s"
+  },
+  "d2a64e832f24afefed89bd774e37dc9c": {
+    "read": "$04DF (086_Flower_Garden.spc)",
+    "verified": "audio: level 0.308 dB, corr 0.9994, drift 0.0 ms over 120 s"
+  },
+  "d3dbdc15d7eab7486bc01e51b9ce8c7c": {
+    "read": "$062A (122_Sunrise__Onett_Theme.spc)",
+    "verified": "audio: level 0.662 dB, corr 0.9991, drift 0.0 ms over 120 s"
+  },
+  "d7174879dc4fc038c9b585ab4ddb4432": {
+    "read": "$08C1 (058_Battle_in_the_Darkness.spc)",
+    "verified": "audio: level 0.914 dB, corr 0.9796, drift 0.0 ms over 120 s"
+  },
+  "d75ed6fa2057d2f415d6f1602de5beb6": {
+    "read": "$087E (056_Awakening_Dal_Gren.spc)",
+    "verified": "audio: level 0.355 dB, corr 0.9981, drift 0.0 ms over 120 s"
+  },
+  "d83259b671bb3f5d568a1430497e500f": {
+    "read": "$04A4 (080_Forest_of_Monsters.spc)",
+    "verified": "audio: level 0.084 dB, corr 0.9997, drift 0.0 ms over 120 s"
+  },
+  "d934faa18c10f5f1395711597d8d2121": {
+    "read": "$089A (090_Trading_Village_of_Redmont.spc)",
+    "verified": "audio: level 0.579 dB, corr 0.9825, drift 0.0 ms over 120 s"
+  },
+  "dde61da8d6f83892c5cdd9bf30293365": {
+    "read": "$0577 (050_Mario_Paint.spc)",
+    "verified": "audio: level 0.039 dB, corr 1.0, drift 0.0 ms over 120 s"
+  },
+  "e0040c8932493fae2026d90ec959dac2": {
+    "read": "$046D (106_Beyond_the_Colosseum.spc)",
+    "verified": "audio: level 0.107 dB, corr 0.9938, drift 0.0 ms over 120 s"
+  },
+  "e429c7d7ce991286ecf5131130814090": {
+    "read": "$08D4 (057_Bright_Homeland.spc)",
+    "verified": "audio: level 0.912 dB, corr 0.9622, drift 0.0 ms over 120 s"
+  },
+  "e906ca5bb4eea38f1333878058b1a161": {
+    "read": "$078E (109_Forest_Interlude.spc)",
+    "verified": "audio: level 0.047 dB, corr 1.0, drift 0.0 ms over 120 s"
+  },
+  "e94d517a07c4fbc7c8ea57a380010945": {
+    "read": "$1760 (115_Entrance.spc)",
+    "verified": "audio: level 0.828 dB, corr 0.9931, drift 0.0 ms over 120 s"
+  },
+  "ea98fafb91427fe1d827b93a64694ef3": {
+    "read": "$18BF (103_Ground_Zero.spc)",
+    "verified": "audio: level 0.046 dB, corr 1.0, drift 0.0 ms over 120 s"
+  },
+  "f371a4dacc806df72dbd300452273ab4": {
+    "read": "$0D5F (000_Fortress_City.spc)",
+    "verified": "audio: level 0.575 dB, corr 0.9781, drift 0.0 ms over 120 s"
+  },
+  "fe2ff76475972c4d5161fc70bcf08bf1": {
+    "read": "$0B96 (020_To_Far_Away_Times.spc)",
+    "verified": "audio: level 0.319 dB, corr 0.9981, drift 10.0 ms over 120 s"
+  }
+}

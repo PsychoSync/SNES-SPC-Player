@@ -18,6 +18,17 @@ class CpuAddress(unittest.TestCase):
 
 
 class Placement(unittest.TestCase):
+    def test_large_bank_local_payload_is_rejected_instead_of_hanging(self):
+        with self.assertRaises(br.RomOverflow):
+            br._place(0x10000, 0x10001, br.HIROM.free)
+
+    def test_linear_timeline_crosses_banks_but_not_reserved_ranges(self):
+        self.assertEqual(br._place(0x1FFF0, 130500, br.HIROM.free, bank_local=False), 0x1FFF0)
+        ranges = ((0x10000, 0x20000), (0x30000, 0x40000))
+        self.assertEqual(br._place(0x1FFF0, 32, ranges, bank_local=False), 0x30000)
+        with self.assertRaises(br.RomOverflow):
+            br._place(0x1FFF0, 0x10001, ranges, bank_local=False)
+
     def test_skips_bank_crossing(self):
         self.assertEqual(br._place(0x1FFF0, 32, br.HIROM.free), 0x20000)
 

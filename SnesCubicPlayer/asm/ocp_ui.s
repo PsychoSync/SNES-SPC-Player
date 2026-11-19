@@ -127,6 +127,9 @@ ui_tick:
         lda     PLAYING
         cmp     #$FFFF
         beq     ut_done
+        lda     PAUSE_MODE
+        cmp     #1
+        beq     ut_marquee
         lda     TIME_F
         clc
         adc     DELTA
@@ -171,6 +174,7 @@ ut_done:
 
 ; Rebuilds whatever changed and marks it for upload.
 ui_update:
+        jsr     ui_expand
         lda     STAT_DIRTY
         beq     uu_play
         stz     STAT_DIRTY
@@ -197,6 +201,119 @@ uu_list:
         sta     VRAM_ROWS
 uu_done:
         rts
+
+ui_expand:
+        lda     TR_STATE
+        bne     uex_done
+        lda     GX_MODE
+        beq     ui_collapse
+        cmp     #GX_TEXT
+        bne     uex_done
+        lda     LIST_HEIGHT
+        cmp     #LIST_ROWS_MAX
+        bcs     uex_done
+        lda     VBL_CNT
+        sec
+        sbc     LIST_ANIM_T
+        cmp     #2
+        bcc     uex_done
+        lda     VBL_CNT
+        sta     LIST_ANIM_T
+        lda     LIST_HEIGHT
+        sta     LI
+        clc
+        adc     #ROW_SONGS
+        sta     ROW
+        inc     LIST_HEIGHT
+        jsr     ui_song_row
+        jsr     ui_plist_row
+        jsr     ui_list_footer
+        lda     VRAM_ROWS
+        ora     #$0006
+        sta     VRAM_ROWS
+uex_done:
+        rts
+
+ui_collapse:
+        lda     LIST_HEIGHT
+        cmp     #LIST_ROWS
+        beq     uex_done
+        lda     VBL_CNT
+        sec
+        sbc     LIST_ANIM_T
+        cmp     #2
+        bcc     uex_done
+        lda     VBL_CNT
+        sta     LIST_ANIM_T
+        dec     LIST_HEIGHT
+        jsr     ui_cursor_moved
+        jsr     ui_pl_moved
+        jsr     ui_clear_below
+        jsr     ui_list_footer
+        lda     VRAM_ROWS
+        ora     #6
+        sta     VRAM_ROWS
+        lda     LIST_HEIGHT
+        cmp     #LIST_ROWS
+        bne     uex_done
+        lda     #1
+        sta     SPECTRUM_ON
+        jmp     spec_visibility
+
+ui_clear_below:
+        lda     LIST_HEIGHT
+        clc
+        adc     #ROW_SONGS+1
+        .rept 6
+        asl     a
+        .endrept
+        tax
+        lda     #$0040
+ucb_loop:
+        sta     MAP1,x
+        sta     MAP2,x
+        inx
+        inx
+        cpx     #28*64
+        bcc     ucb_loop
+        lda     VRAM_ROWS
+        ora     #4
+        sta     VRAM_ROWS
+        rts
+
+ui_list_footer:
+        lda     LIST_HEIGHT
+        clc
+        adc     #ROW_SONGS
+        tax
+        lda     #6
+        jsr     ui_tpl_row
+        lda     LIST_HEIGHT
+        clc
+        adc     #ROW_SONGS+1
+        tax
+        lda     #7
+        jmp     ui_tpl_row
+
+; Called under forced blank when returning from the scene.
+ui_compact:
+        lda     #LIST_ROWS
+        sta     LIST_HEIGHT
+        jsr     ui_cursor_moved
+        jsr     ui_pl_moved
+        ldx     #16*64
+        lda     #$0040
+uc_clear:
+        sta     MAP1,x
+        sta     MAP2,x
+        inx
+        inx
+        cpx     #28*64
+        bne     uc_clear
+        lda     #3
+        sta     LMASK
+        jsr     ui_lists
+        jmp     ui_list_footer
 
 ; Marks everything that shows the playing song as stale.
 ui_mark_all:
@@ -242,9 +359,36 @@ us_set:
         bne     us_block
         rep     #$20
         .al
-        lda     PLAYING                 ; codec of the playing song
+        lda     NATIVE_ID
+        cmp     #NATIVE_KART
+        beq     us_fixed
+        cmp     #NATIVE_FOX
+        beq     us_fixed
+        cmp     #NATIVE_FF4_SERVICE
+        bne     us_codec
+us_fixed:
+        ldx     #0
+us_fixed_loop:
+        lda     fixed_volume,x
+        sta     LINE_BUF+11,x
+        lda     #S_DIM*$0101
+        sta     ATTR_BUF+11,x
+        inx
+        inx
+        cpx     #16
+        bne     us_fixed_loop
+us_codec:
+        lda     PF_READY
+        and     #$00FF
+        beq     us_zip_playing
+        lda     PF_IDX                  ; report the image that finished preloading
+        cmp     #$FFFF
+        bne     us_zip_record
+us_zip_playing:
+        lda     PLAYING
         cmp     #$FFFF
         beq     us_zip_none
+us_zip_record:
         sta     TMP_A
         jsr     calc_rec_ptr
         ldy     #REC_CODEC
@@ -255,16 +399,35 @@ us_zip_none:
         lda     #0
 us_zip:
         asl     a
+        sta     U0
         asl     a
+        clc
+        adc     U0                      ; six characters per codec
         tax
         lda     zip_tab,x
         sta     LINE_BUF+54
         lda     zip_tab+2,x
         sta     LINE_BUF+56
+        lda     zip_tab+4,x
+        sta     LINE_BUF+58
         lda     #S_CYAN*$0101
         sta     ATTR_BUF+54
         sta     ATTR_BUF+56
+        sta     ATTR_BUF+58
         jsr     ui_progress
+        lda     APU_TIMEOUT_CODE
+        and     #$00FF
+        beq     us_no_native_error
+        clc
+        adc     #$0030
+        xba
+        ora     #$0052                  ; "ERRn": loader/native reset failure
+        sta     LINE_BUF+56
+        lda     #$5245
+        sta     LINE_BUF+54
+        lda     #$2020
+        sta     LINE_BUF+58
+us_no_native_error:
         lda     #2
         sta     ROW
         jsr     render_full
@@ -293,7 +456,9 @@ us_state:
         jmp     render_full
 
 zip_tab:
-        .text   "NONE", "NONE", "LZSS", "EXO "
+        .text   "NONE  ", "NONE  ", "LZSS  ", "EXOMIZ"
+fixed_volume:
+        .text   "FIXED VOLUME    "
 
 ; Preload progress, drawn over the codec while a load runs. Columns 54..59 show a
 ; "-" for each sixth made, a spinner in the sixth being made, and nothing after
@@ -377,11 +542,11 @@ upr_next:
         .xl
         rts
 
-; No load: the codec stays in columns 54..57, and columns 58..63 are blank.
+; No load: the codec stays in columns 54..59, and columns 60..63 are blank.
 upr_idle:
         sep     #$20
         .as
-        ldx     #$0004
+        ldx     #$0006
 upr_idle_cell:
         lda     #' '
         sta     LINE_BUF+54,x
@@ -436,6 +601,27 @@ upc_done:
 ui_playing:
         lda     #4
         jsr     ui_load_tpl
+        lda     PAUSE_MODE
+        beq     up_running
+        cmp     #1
+        bne     up_muted
+        lda     #'pa'
+        sta     LINE_BUF+2
+        lda     #'us'
+        sta     LINE_BUF+4
+        lda     #'ed'
+        bra     up_state
+up_muted:
+        lda     #'mu'
+        sta     LINE_BUF+2
+        lda     #'te'
+        sta     LINE_BUF+4
+        lda     #'d '
+up_state:
+        sta     LINE_BUF+6
+        lda     #' :'
+        sta     LINE_BUF+8
+up_running:
         jsr     ui_marquee_copy
         jsr     ui_time_digits
         lda     #4
@@ -687,7 +873,7 @@ ul_pl:
 ul_next:
         inc     LI
         lda     LI
-        cmp     #LIST_ROWS
+        cmp     LIST_HEIGHT
         bne     ul_row
         rts
 

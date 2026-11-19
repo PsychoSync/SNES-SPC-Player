@@ -1,6 +1,8 @@
 # SNES SPC Player Builder
 
-A small macOS app (Intel and Apple Silicon) that packs ID666 `.spc` music files into an SNES `.sfc` ROM that plays them through the SPC700.
+A macOS 13+ app (Intel and Apple silicon) that builds a 4 MB HiROM from your own `.spc` files. [Download SSPB 1.4](https://github.com/PsychoSync/SNES-SPC-Player/releases/tag/v1.4) and its matching source archive. Place the extracted app next to the repository's top-level README, install Python 3.10+, then open the app.
+
+Version 1.4 builds the current player, including the manual Mode 7 song browser, expandable lists and hidden T-Rex game. See the [player controls](../../README.md#cubic-scene). The analysis dialog reports whether a collection has prerecorded FFT data or songs without validated controls.
 
 ## Build the app
 
@@ -11,7 +13,7 @@ make run      # build and open it
 make clean
 ```
 
-The app runs `tools/build_rom.py` in the `SnesCubicPlayer` folder that contains it. The app lives in `SnesCubicPlayer/macOS/SFCBuilder`, so the project is found by searching up from the app bundle and the current directory, then `~/SNES-SPC-Player`. It needs Python 3.10 or newer on the system. `64tass` and `exomizer` are bundled inside the app, so they do not need to be on the PATH.
+The app locates `SnesCubicPlayer/tools/build_rom.py` by searching up from the app and working directory, then `~/SNES-SPC-Player`. It bundles 64tass, Exomizer and the SPC probe. Normal builds do not need Pillow, Xcode or an IPL dump. To enable prerecorded FFT, supply your own `SnesCubicPlayer/build/spc_accurate/ipl_rom.hex` and install the Xcode Command Line Tools.
 
 `make app` bundles `exomizer` and `64tass` with their licence notices. Both are universal (arm64 and x86_64), so the app runs natively on Apple silicon and Intel Macs. `make app` stops with an error if either tool is missing or lacks an arm64 or x86_64 slice. Homebrew on Intel installs x86_64-only copies, so point the build at universal copies with `make EXOMIZER_SRC=... TASS_SRC=...`.
 

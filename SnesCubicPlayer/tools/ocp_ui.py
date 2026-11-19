@@ -220,7 +220,7 @@ def template_row(row: int) -> tuple[bytes, bytes]:
         _put(r, 24, "add to playlist:", S_BLUE)
         _put(r, 40, "Y", S_WHITE)
         _put(r, 50, "gfx:", S_BLUE)
-        _put(r, 54, "SELECT", S_TEAL)
+        _put(r, 54, "X+START", S_TEAL)
     elif row == 4:
         _put(r, 4, "playing:", S_BLUE)
         _put(r, 50, "time:", S_BLUE)

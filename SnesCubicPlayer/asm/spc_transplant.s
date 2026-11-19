@@ -160,10 +160,11 @@ upload_transfer:
     lda spc_transfer,x
     jsr spc_upload_byte
     inx
-    cpy #44
+    cpy #spc_transfer_end-spc_transfer
     bne upload_transfer
 
-    ldx #$023f
+    stz APU_COMMAND
+    ldx #$0200
     ldy #$0002
     sty APUIO2
     stz APUIO1
@@ -175,34 +176,31 @@ wait_transfer_start:
     cmp APUIO0
     bne wait_transfer_start
 
-outer_transfer_loop:
-    ldy #$003f
 inner_transfer_loop:
     lda APU_RAM,x
     sta APUIO0
-    lda APU_RAM+$40,x
+    inx
+    lda APU_RAM,x
     sta APUIO1
-    lda APU_RAM+$80,x
-    sta APUIO2
-    lda APU_RAM+$c0,x
+    inx
+    inc APU_COMMAND
+    lda APU_COMMAND
     sta APUIO3
-    tya
+    ldy #$ffff
 wait_transfer_byte:
     cmp APUIO3
-    bne wait_transfer_byte
-    dex
+    beq transfer_byte_ok
     dey
-    bpl inner_transfer_loop
-
-    rep #$21
-    .al
-    txa
-    adc #$0140
-    tax
-    sep #$20
-    .as
-    cpx #$003f
-    bne outer_transfer_loop
+    bne wait_transfer_byte
+    stz APU_TRANSFER_SUCCESS
+    lda #$05
+    sta APU_TIMEOUT_CODE
+    rts
+transfer_byte_ok:
+    cpx #$0000
+    bne inner_transfer_loop
+    inc a
+    sta APUIO3
 upload_high_ram_done:
     rts
 
@@ -271,20 +269,13 @@ restore_final:
     ldx #$f2c4
     jsr exec_instr
     lda SPC_DSP+$6c
+    ora #$60
     xba
     lda #$e8
     tax
     jsr exec_instr
     ldx #$f3c4
     jsr exec_instr
-
-    lda #$10
-wait_dsp_ramp:
-    pha
-    jsr wait_vblank
-    pla
-    dea
-    bne wait_dsp_ramp
 
     lda #$4c
     xba
@@ -301,7 +292,7 @@ wait_dsp_ramp:
     ldx #$f3c4
     jsr exec_instr
 
-    jsr ramp_dsp_master_volume
+    jsr restore_dsp_master_volume
 
     lda APU_RAM+$fa
     xba
@@ -325,6 +316,21 @@ wait_dsp_ramp:
     tax
     jsr exec_instr
     ldx #$fcc4
+    jsr exec_instr
+
+    lda #$6c
+    xba
+    lda #$e8
+    tax
+    jsr exec_instr
+    ldx #$f2c4
+    jsr exec_instr
+    lda SPC_DSP+$6c
+    xba
+    lda #$e8
+    tax
+    jsr exec_instr
+    ldx #$f3c4
     jsr exec_instr
 
     lda APU_RAM+$f2
@@ -511,81 +517,18 @@ exec_instr:
     pld
     rts
 
-ramp_dsp_master_volume:
+restore_dsp_master_volume:
     .as
     lda SPC_DSP+$0c
 .if VOL_SCALE
     jsr scale_dsp_target
 .endif
     sta DSP_RAMP_LEFT_TARGET
-    and #$80
-    beq ramp_left_step_positive
-    lda DSP_RAMP_LEFT_TARGET
-    eor #$ff
-    ina
-    bra ramp_left_step_magnitude
-ramp_left_step_positive:
-    lda DSP_RAMP_LEFT_TARGET
-ramp_left_step_magnitude:
-    lsr
-    lsr
-    lsr
-    sta DSP_RAMP_LEFT_STEP
-    lda DSP_RAMP_LEFT_TARGET
-    bpl ramp_left_step_ready
-    lda DSP_RAMP_LEFT_STEP
-    eor #$ff
-    ina
-    sta DSP_RAMP_LEFT_STEP
-ramp_left_step_ready:
     lda SPC_DSP+$1c
 .if VOL_SCALE
     jsr scale_dsp_target
 .endif
     sta DSP_RAMP_RIGHT_TARGET
-    and #$80
-    beq ramp_right_step_positive
-    lda DSP_RAMP_RIGHT_TARGET
-    eor #$ff
-    ina
-    bra ramp_right_step_magnitude
-ramp_right_step_positive:
-    lda DSP_RAMP_RIGHT_TARGET
-ramp_right_step_magnitude:
-    lsr
-    lsr
-    lsr
-    sta DSP_RAMP_RIGHT_STEP
-    lda DSP_RAMP_RIGHT_TARGET
-    bpl ramp_right_step_ready
-    lda DSP_RAMP_RIGHT_STEP
-    eor #$ff
-    ina
-    sta DSP_RAMP_RIGHT_STEP
-ramp_right_step_ready:
-    stz DSP_RAMP_LEFT_VALUE
-    stz DSP_RAMP_RIGHT_VALUE
-    lda #$01
-    sta DSP_RAMP_COUNT
-ramp_dsp_volume_loop:
-    lda DSP_RAMP_COUNT
-    cmp #$08
-    beq ramp_dsp_volume_last
-    lda DSP_RAMP_LEFT_VALUE
-    clc
-    adc DSP_RAMP_LEFT_STEP
-    sta DSP_RAMP_LEFT_VALUE
-    lda DSP_RAMP_RIGHT_VALUE
-    clc
-    adc DSP_RAMP_RIGHT_STEP
-    sta DSP_RAMP_RIGHT_VALUE
-    bra ramp_dsp_volume_write
-ramp_dsp_volume_last:
-    lda DSP_RAMP_LEFT_TARGET
-    sta DSP_RAMP_LEFT_VALUE
-    lda DSP_RAMP_RIGHT_TARGET
-    sta DSP_RAMP_RIGHT_VALUE
-ramp_dsp_volume_write:
     lda #$0c
     xba
     lda #$e8
@@ -593,7 +536,7 @@ ramp_dsp_volume_write:
     jsr exec_instr
     ldx #$f2c4
     jsr exec_instr
-    lda DSP_RAMP_LEFT_VALUE
+    lda DSP_RAMP_LEFT_TARGET
     xba
     lda #$e8
     tax
@@ -607,21 +550,13 @@ ramp_dsp_volume_write:
     jsr exec_instr
     ldx #$f2c4
     jsr exec_instr
-    lda DSP_RAMP_RIGHT_VALUE
+    lda DSP_RAMP_RIGHT_TARGET
     xba
     lda #$e8
     tax
     jsr exec_instr
     ldx #$f3c4
     jsr exec_instr
-    jsr wait_vblank
-    lda DSP_RAMP_COUNT
-    ina
-    sta DSP_RAMP_COUNT
-    cmp #$09
-    beq ramp_dsp_volume_done
-    jmp ramp_dsp_volume_loop
-ramp_dsp_volume_done:
     rts
 
 ; Scale a signed DSP master-volume byte by the player's 0..16 volume setting.
@@ -642,6 +577,18 @@ sdt_keep:
 
 scale_dsp_target_inner:
     .as
+    ; Native gain owns the music envelope; reset-only adapters keep fixed volume.
+    pha
+    lda NEW_NATIVE
+    cmp #NATIVE_FF6
+    beq scale_target_fixed
+    cmp #NATIVE_KART
+    beq scale_target_fixed
+    cmp #NATIVE_FOX
+    beq scale_target_fixed
+    cmp #NATIVE_FF4_SERVICE
+    beq scale_target_fixed
+    pla
     pha
     bpl scale_target_mag
     eor #$ff
@@ -673,6 +620,9 @@ scale_target_mag:
 scale_target_done:
     lda TMP_A
     rts
+scale_target_fixed:
+    pla
+    rts
 .endif
 
 ; SPC700 loader at SPC RAM $0002. Restores the saved PC/PSW using RTI.
@@ -681,9 +631,11 @@ spc_loader:
     .byte $e8,$60,$d4,$6c,$8d,$00,$bf,$cb,$f2,$c4,$f3
     .byte $fc,$10,$f8,$8f,$6c,$f2,$5f,$c0,$ff
 
-; SPC700 burst receiver at SPC RAM $0002.
+; Two data ports plus a sequence token: HDMA can stall any host write without
+; letting the SPC consume an incomplete packet. Ack follows both RAM stores.
 spc_transfer:
-    .byte $cd,$fe,$8d,$3f,$e4,$f4,$d6,$00,$02,$e4,$f5
-    .byte $d6,$40,$02,$e4,$f6,$d6,$80,$02,$e4,$f7,$cb
-    .byte $f7,$d6,$c0,$02,$00,$dc,$10,$e6,$ab,$0a,$ab
-    .byte $0f,$ab,$14,$ab,$1b,$1d,$d0,$d9,$5f,$c0,$ff
+    .byte $8f,$00,$e0,$8f,$02,$e1,$cd,$00,$8d,$00
+    .byte $3e,$f7,$f0,$fc,$f8,$f7,$e4,$f4,$d7,$e0
+    .byte $3a,$e0,$e4,$f5,$d7,$e0,$3a,$e0,$d8,$f7
+    .byte $d0,$ea,$3e,$f7,$f0,$fc,$5f,$c0,$ff
+spc_transfer_end:

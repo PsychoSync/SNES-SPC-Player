@@ -43,18 +43,39 @@ PRELOAD_T       = $0794         ; 16-bit: frames before the end that the next so
 PROG_KEY        = $0796         ; 16-bit: preload bar state last drawn
 LOAD_MUTE       = $0798         ; 16-bit (byte used): 1 while spc_load runs, so the song starts silent
 
-; Graphics modes, cycled by Select (ocp_gfx.s). Scene state lives in WRAM $07A6-$07AF.
+; Select toggles text views; X+Start enters the scene (ocp_gfx.s).
 GX_TEXT_SPEC    = 0             ; text screen with the spectrum bars
 GX_TEXT         = 1             ; text screen, bars hidden
 GX_SCENE        = 2             ; CUBIC scene (Mode 7)
 GX_MODE         = $07A6         ; 16-bit: one of the graphics modes above
-GX_SCROLL       = $07A8         ; 16-bit: floor scroll, texel rows (0..1023)
-GX_TICK         = $07AA         ; 16-bit: vblanks until the next dice frame
-GX_DICE_NO      = $07AC         ; 16-bit: dice frame shown (0..15)
-GX_SRC          = $07AE         ; 16-bit: DMA source of the dice frame being uploaded
+GX_SCROLL       = $07A8         ; 16-bit: floor scroll, texels from the start row (0..1023)
+GX_SOFF         = $07AA         ; 16-bit: animation track byte offset (16 bytes/frame)
+GX_TRACK_T      = $07AC         ; 16-bit: current animation frame (saturates)
+GX_DX           = $07AE         ; 16-bit: this frame's screen shake, x
+GX_DY           = $07B0         ; 16-bit: this frame's screen shake, y
+PAUSE_MODE      = $07B2         ; 0 playing, 1 native pause, 2 mute-only
+PAUSE_TARGET    = $07B4         ; requested Start-button state
+PAUSE_DIRTY     = $07B6         ; request pending acknowledgement
+GX_STEER        = $07B8         ; steering table index 0..8, centre 4
+GX_TURN_T       = $07BA         ; held steering repeat delay
+SKIP_PENDING    = $07BC         ; L/R target in AUTO_NEXT: 1 staging, 2 fading to acknowledged zero
+LIST_HEIGHT     = $07E2         ; current visible song/playlist rows, 10..20
+LIST_ANIM_T     = $07E4         ; NMI timestamp of the last expanding-list step
+TR_STATE        = $07E6         ; 0 off, 1 contracting, 2 playing, 3 exiting, 4..8 preparing/restoring
+TR_PREV_MODE    = $07E8         ; text view restored when leaving the hidden runner
+TR_READY        = $07EA         ; complete game framebuffer published for the next NMI
+GX_LIST_SEL     = $07EE         ; last rendered scene song selection
+GX_LIST_TOP     = $07F0         ; first song in the four-row scene viewport
+GX_LIST_NEXT    = $07F2         ; next song to put in the circular text map
+GX_LIST_DMA     = $07F4         ; pending scene viewport upload, $FFFF = none
+GX_START_VBL    = $07F6         ; scene entry timestamp
+GX_SPLIT_BUF    = $7F5240       ; 16-byte Mode 0/7 scroll HDMA table
+GX_TEXT_MAP     = $7F5800       ; 2 KB song-list map, before runner framebuffer
+OAM_BUF         = $7F5000       ; 544-byte OAM built each scene frame and DMA'd in vblank (after the shadows)
 
 PLAYLIST_MAX    = 64
 LIST_ROWS       = 10            ; songs and playlist entries visible at once
+LIST_ROWS_MAX   = 20
 FIRST_REPEAT    = 18            ; frames before a held D-pad direction repeats
 PF_SETTLE       = 300           ; frames the cursor must rest before prefetching
 MQ_WINDOW       = 38            ; characters of the "playing" line
@@ -144,18 +165,39 @@ ml_delta_ok:
         lda     GX_MODE
         cmp     #GX_SCENE
         beq     ml_scene
+        jsr     tr_vblank
         jsr     flush_vram
+        lda     TR_STATE
+        beq     ml_player
+        jsr     spec_volume
+        jsr     read_pad
+        jsr     tr_input
+        jsr     tr_tick
+        jsr     ui_update
+        bra     ml_common
+ml_player:
+        jsr     spec_tick
         jsr     read_pad
         jsr     handle_input
-        jsr     ui_tick
         jsr     ui_update
         bra     ml_common
 ml_scene:
         jsr     read_pad
         jsr     gx_input
+        rep     #$30                    ; gx_input may have left the scene: then no floor update
+        .al
+        .xl
+        lda     GX_MODE
+        cmp     #GX_SCENE
+        bne     ml_scene_left
         jsr     gx_frame
+ml_scene_left:
         jsr     spec_volume
 ml_common:
+        rep     #$30
+        .al
+        .xl
+        jsr     ui_tick
         sep     #$20
         .as
         lda     LD_ACTIVE
@@ -173,10 +215,9 @@ ml_no_play:
         jsr     auto_tick
         jsr     prefetch_tick
         jsr     fade_tick
-        lda     GX_MODE
-        cmp     #GX_SCENE
-        beq     ml_loop
-        jsr     spec_tick
+        jsr     skip_tick
+        jsr     hook_confirm
+        jsr     pause_tick
 ml_loop:
         jmp     main_loop
 
@@ -204,6 +245,12 @@ init_state:
         sta     PAD_PREV
         sta     FIRE
         sta     HOOK_LIVE
+        sta     HOOK_PEND
+        sta     NATIVE_ID
+        sta     NEW_NATIVE
+        sta     NATIVE_VOL
+        sta     NEW_NVOL
+        sta     HOOK_SLOW
         sta     FRAME_CNT
         sta     STILL_T
         sta     PLAY_T
@@ -223,7 +270,16 @@ init_state:
         sta     CMD_SEQ
         sta     SPEC_VOICE
         sta     GX_MODE
-        sta     GX_TICK
+        sta     TR_STATE
+        sta     TR_PREV_MODE
+        sta     TR_READY
+        sta     $1c34                  ; runner session best survives closing the panel, not reset
+        sta     PAUSE_MODE
+        sta     PAUSE_TARGET
+        sta     PAUSE_DIRTY
+        sta     GX_TURN_T
+        sta     SKIP_PENDING
+        sta     LIST_ANIM_T
         sta     SPEC_SIDE
         sta     VOL_DIRTY
         sta     SP_DIRTY
@@ -234,6 +290,10 @@ init_state:
         sta     EDGES
         sta     SONG_PROF
         sta     SONG_PROF+2
+        sta     TL_BASE
+        sta     TL_LEN
+        sta     TL_IDX
+        sta     TL_KIND
         lda     #FADE_OUT_SEC*60
         sta     FADE_OUT_T
         lda     #FADE_IN_SEC*60
@@ -260,6 +320,8 @@ init_state:
         sta     SPECTRUM_ON
         sta     STAT_DIRTY
         sta     PLAY_DIRTY
+        lda     #LIST_ROWS
+        sta     LIST_HEIGHT
         lda     #MQ_SPEED
         sta     MQ_TICK
         lda     #16
@@ -543,8 +605,9 @@ rp_wait:
 
 ; Buttons: Up/Down move the cursor (Up from the first song selects the volume
 ; control), Right enters the playlist, Left leaves it, A plays, Y queues a
-; song, B drops a playlist entry, X toggles shuffle, L/R skip and Select shows
-; or hides the spectrum. A press shorter than a loop iteration (the loop is
+; song, B drops a playlist entry, X toggles shuffle, L/R skip and Select toggles
+; spectrum/expanded lists. X+Start enters Mode 7; X+Select enters the runner.
+; A press shorter than a loop iteration (the loop is
 ; slow while a song is staged) still counts once, through EDGES.
 handle_input:
         lda     PAD
@@ -552,78 +615,31 @@ handle_input:
         and     PAD
         ora     EDGES
         sta     NEWP                    ; buttons pressed this frame
-        stz     FIRE
         lda     PAD
-        and     #$0F00
-        bne     hi_dir
-        lda     EDGES
-        and     #$0F00
-        beq     hi_nodir
-        sta     FIRE                    ; a tap that was over before the loop looked
-        lda     #1
-        sta     STEP16
-hi_nodir:
-        stz     HOLD16
-        stz     REP16
-        jmp     hi_dirs_done
-hi_dir:
-        sta     U0
-        lda     PAD_PREV
-        and     #$0F00
-        cmp     U0
-        beq     hi_held
-        lda     U0
-        sta     FIRE
-        lda     #1
-        sta     HOLD16
-        sta     STEP16
-        lda     #FIRST_REPEAT
-        sta     REP16
-        jmp     hi_dirs_done
-hi_held:
-        lda     HOLD16
-        cmp     #$7F00
-        bcs     hi_held_max
-        clc
-        adc     DELTA
-        sta     HOLD16
-hi_held_max:
-        lda     REP16
-        sec
-        sbc     DELTA
-        sta     REP16
-        beq     hi_fire
-        bpl     hi_dirs_done
-hi_fire:
-        lda     U0
-        sta     FIRE
-        stz     U7                      ; rows to move: one step for each repeat that is due,
-hf_next:                                ; the loop can be several frames long while staging
-        lda     REP16
-        sta     U6                      ; how far past due (<= 0)
-        jsr     hi_interval
-        lda     U7
-        clc
-        adc     STEP16
-        sta     U7
-        lda     REP16
-        clc
-        adc     U6
-        sta     REP16
-        beq     hf_again
-        bpl     hf_done
-hf_again:
-        lda     U7
-        cmp     #40
-        bcc     hf_next
-hf_done:
-        lda     U7
-        cmp     #41
-        bcc     hf_store
-        lda     #40
-hf_store:
-        sta     STEP16
-hi_dirs_done:
+        and     #$2040
+        cmp     #$2040
+        bne     hi_no_runner
+        lda     NEWP
+        and     #$2040
+        beq     hi_no_runner
+        jsr     tr_enter
+        lda     PAD
+        sta     PAD_PREV
+        rts
+hi_no_runner:
+        lda     PAD
+        and     #$1040
+        cmp     #$1040
+        bne     hi_no_scene
+        lda     NEWP
+        and     #$1040
+        beq     hi_no_scene
+        jsr     gx_start_scene
+        lda     PAD
+        sta     PAD_PREV
+        rts
+hi_no_scene:
+        jsr     hi_read_direction
         lda     FOCUS
         beq     hi_songs
         cmp     #1
@@ -760,6 +776,13 @@ hp_done:
         jmp     hi_global
 
 hi_volume:
+        lda     NATIVE_ID
+        cmp     #NATIVE_KART
+        beq     hv_not_right
+        cmp     #NATIVE_FOX
+        beq     hv_not_right
+        cmp     #NATIVE_FF4_SERVICE
+        beq     hv_not_right
         lda     FIRE
         and     #$0200                  ; left
         beq     hv_not_left
@@ -787,6 +810,18 @@ hv_not_right:
 
 hi_global:
         lda     NEWP
+        and     #$1000                  ; Start: native pause, otherwise mute-only
+        beq     hg_not_start
+        lda     PLAYING
+        cmp     #$FFFF
+        beq     hg_not_start
+        lda     PAUSE_TARGET
+        eor     #1
+        sta     PAUSE_TARGET
+        lda     #1
+        sta     PAUSE_DIRTY
+hg_not_start:
+        lda     NEWP
         and     #$0040                  ; X
         beq     hg_not_x
         sep     #$20
@@ -806,7 +841,7 @@ hi_global:
         sta     STAT_DIRTY
 hg_not_x:
         lda     NEWP
-        and     #$2000                  ; Select cycles text + spectrum, text, CUBIC scene
+        and     #$2000                  ; Select toggles text views or leaves Mode 7
         beq     hg_not_sel
         jsr     gx_cycle
 hg_not_sel:
@@ -817,6 +852,82 @@ hg_not_sel:
 hg_not_skip:
         lda     PAD
         sta     PAD_PREV
+        rts
+
+; Shared D-pad edge/repeat handling for the player and scene song browser.
+hi_read_direction:
+        stz     FIRE
+        lda     PAD
+        and     #$0F00
+        bne     hi_dir
+        lda     EDGES
+        and     #$0F00
+        beq     hi_nodir
+        sta     FIRE
+        lda     #1
+        sta     STEP16
+hi_nodir:
+        stz     HOLD16
+        stz     REP16
+        rts
+hi_dir:
+        sta     U0
+        lda     PAD_PREV
+        and     #$0F00
+        cmp     U0
+        beq     hi_held
+        lda     U0
+        sta     FIRE
+        lda     #1
+        sta     HOLD16
+        sta     STEP16
+        lda     #FIRST_REPEAT
+        sta     REP16
+        rts
+hi_held:
+        lda     HOLD16
+        cmp     #$7F00
+        bcs     hi_held_max
+        clc
+        adc     DELTA
+        sta     HOLD16
+hi_held_max:
+        lda     REP16
+        sec
+        sbc     DELTA
+        sta     REP16
+        beq     hi_fire
+        bpl     hi_direction_done
+hi_fire:
+        lda     U0
+        sta     FIRE
+        stz     U7                      ; catch up repeats after a long staging iteration
+hf_next:
+        lda     REP16
+        sta     U6
+        jsr     hi_interval
+        lda     U7
+        clc
+        adc     STEP16
+        sta     U7
+        lda     REP16
+        clc
+        adc     U6
+        sta     REP16
+        beq     hf_again
+        bpl     hf_done
+hf_again:
+        lda     U7
+        cmp     #40
+        bcc     hf_next
+hf_done:
+        lda     U7
+        cmp     #41
+        bcc     hf_store
+        lda     #40
+hf_store:
+        sta     STEP16
+hi_direction_done:
         rts
 
 ; Sets REP16 and STEP16 for the next repeat of a held direction: a steady
@@ -874,11 +985,12 @@ ui_cursor_moved:
 cm_not_above:
         sec
         sbc     TOP
-        cmp     #LIST_ROWS
+        cmp     LIST_HEIGHT
         bcc     cm_mark
         lda     CURSOR
         sec
-        sbc     #LIST_ROWS-1
+        sbc     LIST_HEIGHT
+        inc     a
         sta     TOP
 cm_mark:
         lda     LIST_BITS
@@ -896,11 +1008,12 @@ ui_pl_moved:
 pm_not_above:
         sec
         sbc     PL_TOP
-        cmp     #LIST_ROWS
+        cmp     LIST_HEIGHT
         bcc     pm_mark
         lda     PL_CUR
         sec
-        sbc     #LIST_ROWS-1
+        sbc     LIST_HEIGHT
+        inc     a
         sta     PL_TOP
 pm_mark:
         lda     LIST_BITS
@@ -926,9 +1039,21 @@ start_request:
         lda     PLAYING
         cmp     #$FFFF
         beq     sr_ok
+        lda     NATIVE_ID
+        cmp     #NATIVE_FF4_SERVICE
+        beq     sr_service
+        cmp     #NATIVE_FF4_GAIN
+        bne     sr_control
+sr_service:
         lda     HOOK_LIVE
         beq     sr_no
+        bra     sr_ok
+sr_control:
+        lda     HOOK_LIVE
+        ora     NATIVE_ID
+        beq     sr_no
 sr_ok:
+        stz     SKIP_PENDING
         sep     #$20
         .as
         lda     #$01
@@ -940,13 +1065,88 @@ sr_no:
 
 ; L/R: play whatever would follow the current song.
 request_skip:
+        lda     SKIP_PENDING
+        bne     rs_done
+        sep     #$20
+        .as
+        lda     LD_ACTIVE
+        beq     rs_idle
+        lda     LD_PREFETCH
+        bne     rs_idle
+        rep     #$20
+        .al
+        rts
+rs_idle:
+        rep     #$20
+        .al
         jsr     pick_next
         lda     AUTO_NEXT
         cmp     #$FFFE
         bcs     rs_done
         sta     PLAY_IDX
+        lda     PAUSE_MODE
+        ora     PAUSE_TARGET
+        bne     rs_immediate
+        lda     HOOK_LIVE
+        bne     rs_gain_check
+        lda     NATIVE_ID
+        cmp     #NATIVE_FF6
+        bne     rs_immediate
+rs_gain_check:
+        jsr     volume_capable
+        bcc     rs_immediate
+        sep     #$20
+        .as
+        lda     LD_ACTIVE
+        ora     PF_READY
+        rep     #$20
+        .al
+        and     #$00FF
+        bne     rs_queue
+        lda     #$FFFF                  ; an explicit skip may retry a failed prefetch
+        sta     PF_IDX
+rs_queue:
+        lda     #1
+        sta     SKIP_PENDING
+        rts
+rs_immediate:
         jmp     start_request
 rs_done:
+        rts
+
+skip_tick:
+        lda     SKIP_PENDING
+        beq     sk_done
+        cmp     #1
+        bne     sk_fading
+        sep     #$20
+        .as
+        lda     PF_READY
+        rep     #$20
+        .al
+        and     #$00FF
+        beq     sk_done
+        lda     PF_IDX
+        cmp     AUTO_NEXT
+        bne     sk_done
+        lda     #2
+        sta     SKIP_PENDING
+        jsr     fade_out_start
+sk_fading:
+        lda     PAUSE_DIRTY
+        bne     sk_done
+        lda     PAUSE_MODE
+        ora     PAUSE_TARGET
+        bne     sk_start
+        lda     FADE_LVL
+        ora     VOL_DIRTY
+        bne     sk_done
+sk_start:
+        lda     AUTO_NEXT
+        sta     PLAY_IDX
+        stz     SKIP_PENDING
+        jmp     start_request
+sk_done:
         rts
 
 ; Appends the cursor song to the playlist unless it is full or already there.
@@ -1057,7 +1257,24 @@ nmi_count:
         rep     #$30
         pha
         phx
+        phy
         inc     VBL_CNT
+        lda     TR_STATE
+        cmp     #2
+        beq     nmi_runner
+        cmp     #6
+        bne     nmi_joy
+nmi_runner:
+        lda     VRAM_ROWS
+        bne     nmi_joy
+        lda     TR_READY
+        beq     nmi_joy
+        jsr     tr_upload               ; use vblank before waiting for automatic joypad reads
+        stz     TR_READY
+        sep     #$20
+        .as
+        bra     nmi_busy                ; the automatic read has finished during the DMA
+nmi_joy:
         sep     #$20
         .as
         ldx     #$0400                  ; the auto-joypad read starts a few cycles after
@@ -1083,6 +1300,7 @@ nmi_read:
         sta     NMI_EDGES
         lda     $4218
         sta     NMI_PREV
+        ply
         plx
         pla
         bit     $4210                   ; acknowledge the NMI
@@ -1090,14 +1308,17 @@ nmi_read:
 
         .include "ocp_ui.s"
         .include "ocp_spec.s"
+        .include "ocp_native.s"
         .include "ocp_play.s"
         .include "ocp_gfx.s"
+        .include "ocp_runner.s"
         .include "bios_boot.s"
 
 ; ---------------------------------------------------------------------------
 ; Assets
 ; ---------------------------------------------------------------------------
         .include "../build/assets.s"
+        .cerror * < $8000 || * > $FFC0, "OCP code/assets overlap the header or wrap the bank"
 
 ; ---------------------------------------------------------------------------
 ; Header and vectors

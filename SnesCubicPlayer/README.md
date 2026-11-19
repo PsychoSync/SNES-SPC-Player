@@ -45,7 +45,10 @@ When the cursor is on the playing row, the playing row's blink takes priority.
   (the same definition as Inspect SPC), rounded to the nearest KB. The builder
   stores it in each record at offset `$014C`.
 
-### Track switching (per-game driver hook)
+### Track switching (legacy per-game driver hook)
+
+The safe/audio policies below retain their original selection paths. The opt-in
+adaptive OCP policy also supports native controls; see "Adaptive compatibility".
 
 Once a song is playing, the SPC700 is inside the song's own driver and no
 longer returns to the boot ROM. Each builder-supported song is therefore
@@ -57,26 +60,46 @@ song uploads normally.
 - A starts a different track when the current driver is hooked.
 - Songs without a hook can be the last switch. After one of them plays,
   A is ignored until power-cycle.
-- A song is hookable only when its driver is in the verified table
-  (`tools/hook_sites.json`, 202 entries). The table keys each verified read by
-  the code bytes around it, so a song is hooked only when those bytes match a
-  verified driver. Candidate reads come from `tools/spc_probe.c`, which runs the
-  driver offline for six minutes of SPC time; that length is needed because the
-  free RAM a driver leaves can change later in a song. About 12,400 of the
-  34,917 songs have a candidate whose code matches a verified entry. That is an
-  upper bound: the free-RAM test has not been run on every one of them yet.
-- The trampoline is about 125 bytes. It can be split across several free RAM
-  runs of at least 8 bytes, joined by `JMP`s, outside the echo buffer and the
-  driver's code.
-- `tools/hook_verify.py` checks candidate reads in Mesen (DSP exchange echo,
-  then the IPL switch). Only the reads that pass are added to the table. A song
-  Mesen cannot load is skipped, not counted as a failure. The check ends each
-  run with `emu.stop`, which is safe only with Mesen's rewind feature turned off.
+- A song is hooked at build time only when all of these hold:
+  1. Its hot port-0 read (found by `tools/spc_probe.c`, six minutes of SPC time, which
+     is needed because the free RAM a driver leaves can change later in a song) is
+     in the accepted table `tools/hook_sites.json`. The table is keyed by the code
+     bytes around the read, and each entry comes from `tools/hook_verify.py`.
+  2. The trampoline fits in RAM the probe never touched. Any byte value is allowed,
+     and the trampoline may be split into pieces of at least 8 bytes joined by `JMP`s.
+  3. The accurate emulator (`tools/spc_accurate.py`, which wraps blargg's `snes_spc`)
+     shows the same control registers for the unhooked and hooked song over one minute
+     of playback. The hooked copy also gets the leftover port values of a DSP exchange
+     (`LINGER_PORTS`) from mid-song, because the exchange writes ports 1-3. ENVX, OUTX
+     and ENDX are ignored, since they move with sample timing.
+- `tools/hook_verify.py` accepts a read only when the accurate emulator shows 40 DSP
+  exchanges that each echo a distinct command byte on port 3, the IPL handshake after
+  `$A5`, and the playback check in item 3. A driver that stalls after an exchange (its PC
+  enters song data and hits STOP) stops echoing, so the echo check catches it.
+- After a hooked song starts, the player sends one DSP exchange per text-view
+  frame, for up to 90 frames. Skip, the spectrum and the DSP fade stay off until
+  an echo arrives. If none arrives, the song counts as unhooked. This is
+  `hook_confirm` in `asm/ocp_spec.s`.
+- Coverage on a random 1,000-song sample of the 34,917-song collection: 18 songs
+  (1.8%) are hooked. The table has 39 accepted read sites. Most driver groups hook
+  nothing, because a hook changes control registers within a minute for most songs.
+  Building costs one probe run and a 60-second accurate comparison per candidate song.
+- The trampoline is about 125 bytes.
+- The Mesen switch test (`tests/mesen/switch_songs.lua`) passes on a four-song ROM of
+  hooked songs. Mesen's IPL check is not used for acceptance, because it passes before
+  `$A5` when a snapshot already maps the IPL ROM.
 
 Loading is incremental. The Exomizer decode runs one block per frame while the
 current song keeps playing. The final upload then blocks for about 1.3 s, and
 button presses during that window can be lost. Measured switch latency for a
 Chrono Trigger song is about 3.4 s of decode plus about 1.3 s of upload.
+
+The driver hook mutes the DSP and disables echo writes before returning to IPL.
+Snapshot restoration holds that protection while restoring RAM, key-on and
+master levels, then releases the original DSP flags just before resuming the
+saved driver PC. The old 24-vblank pause/ramp with the driver stopped is removed.
+SPC dumps do not contain hidden DSP envelope/sample-decoder state, so mid-note
+reconstruction can still differ; clean startup remains a hardware test target.
 
 The song under the cursor is prefetched. While nothing else is loading, the
 player decodes the cursor song into the staging buffer one block per frame.
@@ -134,38 +157,114 @@ background tiles.
 Controls: Up/Down select songs, with Up from the first song selecting volume;
 Left/Right adjust volume while volume is selected (it also changes the live
 DSP master volume of the playing song). Right enters the playlist and Left
-returns to songs. Both lists scroll past ten entries. A starts the selected
+returns to songs. Both lists scroll past their visible window. A starts the selected
 item, Y adds a song to the playlist, and B removes the selected playlist item.
 Holding Up/Down scrolls at a steady rate for three seconds and then
 accelerates. X toggles shuffle; playback always advances automatically and
 consumes unplayed playlist entries first, then falls back to the songs. L/R
-skip to the next item using the active ordering. Select cycles the graphics
-modes: text with the spectrum, text without it, and the CUBIC scene (see below),
-then back. The `playing:` line scrolls the game, title and artist from the SPC
-tags; `zip:` shows `LZSS`, `EXO` or `NONE`.
+skip to the next item using the active ordering. The current song continues
+while the next snapshot is prefetched; only once that exact image is ready does
+controllable playback fade to acknowledged zero and switch. Repeated skips are
+coalesced; paused/muted playback switches without waiting on a frozen fade.
+The final APU upload still interrupts music (about 2.2 seconds measured in Mesen);
+prefetch time no longer adds to the silence. A failed prefetch reports `ERR9`,
+keeps the current song playing and allows an explicit skip retry.
+Select toggles between ten list rows with spectrum and expanded text lists.
+The divider and LEFT/RIGHT labels slide down one tile row at a time, revealing
+up to twenty song/playlist rows. Press Select again to slide them back up;
+the spectrum returns when the lists reach ten rows. The animation can reverse
+mid-slide, and both cursors remain visible. **X + Start** enters the CUBIC scene
+from either list view; **Select** exits to ten rows with spectrum.
+The `playing:` line scrolls the game, title and artist from the SPC
+tags; `zip:` shows `LZSS`, `EXOMIZ` or `NONE`.
+Start toggles native musical-position pause for supported FF6 snapshots
+(`paused:`); adjustable-gain FF4 snapshots instead mute while playback and the
+clock continue (`muted:`). Resume restores the saved user volume. Other control
+paths are not yet supported by Start and report an error rather than pretend
+to pause. Native pause cannot freeze hidden DSP sample/envelope/echo state.
 
 #### CUBIC scene
 
-The scene is the first graphics mode. It is a Mode 7 floor with the CUBIC logo
-and a spinning dice, in 256x224 because Mode 7 has no 512-pixel hi-res mode.
-Song loading, auto-advance, fades and volume keep running in the scene, and
-X, L/R and Select work as in the text screen.
+The scene is entered with **X + Start**. It follows the supplied reflections
+mockup at 256x224: purple die at `(26,59)`, green die at `(188,59)`,
+red die at `(104,41)` and SNES console at `(56,128)`, over the scrolling floor.
+Each object has its own 15-color palette. The mockup's green caption is not
+part of the scene. Reflections reuse the object tiles, flipped
+vertically and half-added to the floor. The console is in front of the red
+die's reflection and deliberately hides its middle/lower portion.
+Song loading, auto-advance, fades and volume keep running in the scene. Start, X and L/R retain
+their player functions; **Select** exits. The entry chord does not pause music
+or toggle shuffle. Hold D-pad Left/Right to steer the floor
+between -8 and +8 degrees in two-degree steps.
 
-The art is in `assets/graphics`: `cubic_floor_1024.png` (the two-colour floor),
-`cubic_logo_192.png` (the logo, reduced to 15 colours), and `dice_spin/` (16
-frames of 4bpp tiles and a palette). `tools/gfx_scene.py` converts the
-images into `cubic_scene.bin` and `cubic_scene.json`, which `build_rom.py`
-places in the 64 KB bank at `$FF:0000` and passes to the assembler as `GFX_*`
-defines. The committed binary is used by the build and needs no Pillow. To
-regenerate it, run `tools/gfx_scene.py` with Pillow installed.
+The left die starts falling 0.5 seconds after entry, the right at 1.5 seconds,
+and the console and red die together at 2.5 seconds (NTSC 60-frame timing).
+Side dice have a small bounce/shake; the final pair has a larger bounce/shake
+comparable to the previous scene. Waiting objects remain hidden during earlier
+impacts. Reflections follow each object's bounce after its first contact.
+Re-entering restarts the intro.
 
-Mode 7 uses the low VRAM words for its map and characters, so the sprite tiles
-live above them (name base 2, word $4000). The dice streams in one 2 KB frame
-every four vblanks. The floor scrolls through a per-line HDMA table in WRAM
-bank $7F. The floor also fades towards the horizon: HDMA channel 4 writes a
-fixed colour to $2132 on every line, and colour math subtracts it from BG1
-only, so the sprites keep their colours. The fade strength is `FADE_DARK` in
-`tools/gfx_scene.py`. The code is in `asm/ocp_gfx.s`.
+The song browser occupies the mockup's `(16,8,224,56)` region, with no gray
+rectangle. **Up/Down** select a song; **A** plays it using the same request path
+as the player. Holding Up/Down repeats with the player's acceleration.
+The four-row viewport scrolls only when navigation moves the selection outside
+it, clamps at the first/last song, and never advances on its own. Selection is
+shared with the main player and survives leaving/re-entering the scene.
+
+A Mode 0 2bpp text band supplies normal 8x8 glyphs, twice their apparent width
+in the 512-pixel player. Unselected songs are gray; the selection is blue.
+The first and last eight scanlines fade into black. Two glyph banks use pixel
+indices 1/2, allowing the existing CGRAM HDMA channels to shade both text
+colors above and restore floor colors below, without another DMA channel.
+Titles are numbered and clipped to 24 characters after the four-character
+number. The red die draws in front of the list. Only selection changes rebuild
+the four titles; their seven tilemap rows (448 bytes) upload next vblank.
+
+HDMA channels 0-6 keep matrices, floor colors, video-mode/map splits and
+independent list/floor scrolling intact. Scene OAM, text-map uploads and
+song staging synchronously share DMA channel 7. Outside the scene, staging
+still uses channel 6 so it cannot collide with runner NMI DMA on channel 7.
+The blocking APU upload keeps the scene and HDMA visible. Each two-byte packet
+is published with a token and acknowledged only after both bytes are stored,
+so HDMA stalls cannot split a packet. Scene motion briefly holds during the
+blocking transfer; this is not uninterrupted animation.
+
+The art is in `assets/graphics`: `cubic_floor_1024.png`, `snes-console.png`,
+`red-dice.png`, `purple-dice.png` and `green-dice.png`. `tools/gfx_scene.py`
+uses `tools/scene_objects.py` to convert the images into `cubic_scene.bin`
+and `cubic_scene.json`, which
+`build_rom.py` places in the 64 KB bank at `$FF:0000` and passes to the
+assembler as generated `GFX_*` source assignments. The committed binary is used
+by the build; steering tables are appended without Pillow. To regenerate the
+art, run `tools/gfx_scene.py` with Pillow installed.
+
+The floor is a perspective view of the texture. Each screen line has its own
+Mode 7 matrix. The generator writes paired A/B and C/D HDMA tables for nine
+orientations; the center orientation preserves the original A/D projection.
+The floor scrolls towards the viewer by one texel per
+frame: the 65816 writes the camera row to M7Y and HDMA restores the matching
+floor HOFS/VOFS after the independently positioned text band.
+Texture/camera indices wrap at 1024, but VOFS retains the signed 13-bit
+camera-relative offset (+8 texels, plus shake). Independently wrapping VOFS at
+1024 flattened the plane briefly every 1024 frames (about 17 seconds).
+The camera and the vanishing line (line 56) are set in
+`tools/gfx_scene.py` (`CAMERA_F`, `SQUARE_PX_PER_DEPTH`, `VANISH`), with the
+square size taken from `cppic000.png`.
+
+The scene uses 100 16x16 sprites including reflections. The generator
+checks all 211 intro frames against both SNES scanline limits (32 sprites and
+34 8x8 tile slivers). OAM order makes the console occlude the red reflection.
+VRAM words `$0000..$3FFF` hold Mode 7, `$4000..$5FFF` hold OBJ tiles,
+`$6000..$6FFF` hold both 2bpp glyph banks, `$7400..$77FF` are the blank top-margin map,
+and `$7800..$7BFF` hold the text map. Word addresses are used here.
+WRAM OAM is at `$7F5000`, the scroll HDMA table at `$7F5240`, and the song
+map at `$7F5800..$7F5FFF`, below the runner framebuffer at `$7F6000`.
+
+The floor also fades towards the horizon. HDMA channel 2 sets CGRAM index 1 on
+every floor line, and channels 3 and 4 write the blue and grey floor colours to
+indices 1 and 2, scaled by the brightness of each line. `FADE_STRENGTH` is 1.0,
+so the first floor line is black and the floor fades into the black sky. The code
+is in `asm/ocp_gfx.s`.
 
 Shuffle picks uniformly at random among the unplayed playlist entries, or
 among all songs when the playlist is empty. A playlist entry counts as played
@@ -182,20 +281,51 @@ without fades.
 While a song is staged, the codec in `zip:` is replaced by the preload: a `-`
 for each sixth done, a spinner (`| / - \`, since the CP437 font has no braille
 glyphs) in the sixth being made, and nothing after it. The codec comes back
-once the song is staged and waiting.
+once the song is staged and waiting, using that staged record's actual codec:
+`LZSS`, `EXOMIZ` (six characters), or `NONE` for uncompressed storage.
 
 Staging runs one slice per frame, so the screen keeps updating during a
-preload. The experimental build stores every block raw (`make ocp-rom` passes
-`--codec none`, about 2.6 MB), so a preload only copies data and takes about
-1.5 seconds. With compressed blocks (`--codec auto`, LZSS or Exomizer) a slice
+preload. OCP Make targets now default to LZSS (`CODEC=lzss`); use `CODEC=none`
+for raw staging or `CODEC=exomizer` for Exomizer. Raw staging only copies data.
+With compressed blocks (`--codec auto`, LZSS or Exomizer) a slice
 decodes at most 256 bytes and the decoder resumes it on the next frame. That
 keeps frames short but takes several seconds per song.
 
 #### How the spectrum works
 
-The S-DSP output cannot be read by the SNES, so the bars are a model driven
-by the live DSP state, not an FFT of the audio. For Chrono Trigger style
-drivers the build installs a small hook in the SPC driver
+The 65816 cannot directly read the S-DSP audio stream. New OCP builds therefore
+render each original snapshot locally with snes_spc and store **actual stereo PCM
+FFT bands** in ROM. A 2048-sample Hann-window FFT, with DC removal, measures each
+of the 29 third-octave bands independently for left and right, including echo
+and noise. Sparse voices are not copied into artificial groups of bars; adjacent
+bands can still correlate naturally. Natural silence has zero targets and
+releases bar heights by two lines on alternating main-loop passes, including
+the final drop to zero. A full 72-line peak takes roughly 1.2-1.5 seconds to release;
+lower peaks release sooner. Idle and supported mute/fade-to-zero still clear
+immediately on the next update.
+
+FFT targets are now rendered in the same pass, ahead of UI/staging work, using
+precomputed row contributions. The full-panel impulse regression reaches actual
+VRAM in three frames instead of four (about 50 ms instead of 67 ms at 60 Hz).
+This removes one measured frame of display overhead, not the FFT window/hop delay.
+
+Each entry packs the left/right four-bit levels of all 29 bands into 29 bytes:
+15 entries per second, about 435 bytes/second, up to 300 seconds per snapshot.
+The index follows real NMI time, including frames spent preloading. These tables
+can cross ROM banks; compressed upload blocks remain bank-local. Identical
+renders are cached with snapshot and analysis-source hashes. Larger tables reduce
+the number of songs that fit, so use the builder's reported included count.
+
+This is prerecorded FFT visualization, **not a live hardware FFT**. Supported
+user volume/fades apply an estimated level adjustment; revision-specific driver
+timing and separate native echo envelopes can differ from that estimate.
+Fixed-volume adapters are not falsely visualized as responding to a disabled knob.
+After the recorded window, a supported hook uses the existing live sample/pitch
+model below; unsupported songs have no measured continuation rather than an
+invented repeating spectrum. Legacy non-OCP builds retain the old envelope format.
+
+For hooked drivers (see
+"Track switching") the build installs a small hook in the SPC driver
 (`tools/spc_hook.py`) that lets the 65816 read DSP registers through ports 1-3.
 Every other frame the player reads the envelope (ENVX) of the 8 voices, and
 the pitch, sample number and volumes of the active ones.
@@ -207,15 +337,22 @@ band axis by its pitch (3 bands per octave), lowers it by its envelope and
 volume, and the loudest voice sets each band, separately for left and right.
 All levels are small integers in steps of two bar lines (about 1.2 dB), so the
 65816 only adds and compares. Bars rise at once and fall slowly. A volume
-change lowers the bars along with the sound. Each sounding bar also moves its
-target by one step now and then (about one time in eight each way), so bars
-that play the same note do not all draw the same height.
+change lowers the bars along with the sound. Artificial bar jitter is disabled.
 
-Limits: it follows notes, instruments, pitch and panning but not echo/reverb
-or noise voices, and the band levels are estimates. Songs whose driver cannot
-be hooked still play, but their bars stay empty. The hook needs about 125 bytes
+Legacy songs without a hook have no live DSP state to read, so their bars follow a
+timeline stored in ROM (`tools/spc_timeline.py`). At build time the song is run
+in snes_spc and the envelope (ENVX) of each voice is sampled 15 times a second,
+4 bits per voice, about 60 bytes per second of song (songs are cut off at 300 s).
+Each band takes the level of one voice (`BAND_VOICE` in `asm/ocp_spec.s`), so
+these bars are coarser than the profile bars of a hooked song. The timeline
+index follows the NMI frame counter from the moment the song starts. The
+checker `tests/mesen/check_spectrum_bars.py` compares the bars read from Mesen
+with the ROM timeline (`tests/mesen/spectrum_bars.lua`).
+
+Live-model limits: it follows notes, instruments, pitch and panning but not echo/reverb
+or noise voices, and the band levels are estimates. The hook needs about 125 bytes
 of free RAM outside the echo buffer and the driver's code, which may be split
-across several zero runs.
+across several pieces of untouched RAM.
 
 Build the player with the bundled OpenCubicPlayer font
 (`assets/fonts/font8x8.inc.c`, GPL-2.0, see `assets/fonts/OpenCubicPlayer-NOTICE.txt`):
@@ -224,7 +361,42 @@ Build the player with the bundled OpenCubicPlayer font
 make ocp-rom SPC_DIR=/path/to/spcs
 ```
 
+This builds the same player as [SSPB 1.4](macOS/SFCBuilder/README.md) using the
+`release` control policy. It enables the validated FF6 revision and admitted
+FF4 snapshots only; other songs still play but may require a console reset to
+switch tracks. The CLI needs a C compiler for admitted FF4 songs; SSPB bundles
+the probe. The prerecorded FFT spectrum is optional: supply a local
+`build/spc_accurate/ipl_rom.hex` and a C++ compiler to enable it. Full FFT
+timelines use additional ROM space. The target reports any trailing songs that
+do not fit. Neither the scene nor runner needs Pillow at ROM build time; run
+`python3 tools/trex_assets.py` with Pillow only to regenerate the runner art.
+
 Set `OCP_FONT=/path/to/other/font8x8.inc.c` to use a different table. This target takes a `font8x8.inc.c` table only. The SFCBuilder app also accepts TrueType and OpenType fonts and converts them before it calls `build_rom.py`.
+
+The experimental build uses an audio gate for the driver hook instead of the strict
+control-register check:
+
+```
+make ocp-exp-rom SPC_DIR=/path/to/spcs
+```
+
+It writes `build/OCP_Experimental_ExHiROM.sfc` (8 MB, ExHiROM because the hooked songs need more room).
+A candidate hook is kept only when the snes_spc acceptance (`spc_accurate.accept`, the DSP exchange and IPL handshake)
+passes and the hooked song's audio matches the unhooked song over 120 s (level within 1 dB, envelope correlation at least 0.95,
+no stall, drift within 50 ms). Candidates are any instruction the probe executed, most frequent first (`hot_sites`),
+not only port-0 reads. The site table is `tools/hook_sites_audio.json`. It was built in two passes (the first with
+`--tries 4`, then the 60 unhooked songs with `--tries 16`) and merged:
+
+```
+python3 tools/hook_audio.py SONG_DIR build/hook_audio.json --tries 16 --table tools/hook_sites_audio.json
+```
+
+Historical coverage was 78 hooked out of 135, but that count predates corrected
+dBFS silence detection and stronger integration testing. It is not a reliable
+compatibility claim. Songs without controls cannot be left without reset.
+The safe policy keeps the strict gate. The separate adaptive policy below
+avoids generic hot-site hooks that passed host checks but failed actual ROM
+switching. Hardware is untested for all policies.
 
 Its headless boot/skip check can be run with:
 
@@ -245,12 +417,196 @@ The BIOS text uses a pre-rasterized ASCII subset of BlockZone. To regenerate
 that bitmap, install Pillow separately and run `python3 tools/rasterize_bios_font.py`.
 Pillow is not needed for normal builds.
 
+## Adaptive compatibility
+
+```sh
+make ocp-adaptive-rom SPC_DIR=/path/to/spcs
+make ocp-controlled-rom SPC_DIR=/path/to/spcs
+```
+
+This writes a separate `build/OCP_Adaptive_ExHiROM.sfc`; it does not replace the
+safe or previous experimental outputs. Selection is revision-locked FF6 native
+controls, individually tested scheduler services, and explicit common-runtime
+exports. Unsupported songs remain uncontrolled, with timeline bars; generic
+hot-site hooks are not an adaptive fallback. The builder's JSON reports counts.
+
+The recommended switching-test output is the separate
+`build/OCP_Adaptive_Controlled_ExHiROM.sfc`: **15 accepted records** (seven native,
+eight scheduler services), all exercised in full-ROM Mesen switching/bar checks.
+The stronger bounded-response gate excludes two previously accepted services;
+the earlier 17-record ROM remains a historical result, not current coverage.
+The builder excludes the other 120 explicitly. The full 135-song research output can
+still trap playback if an unsupported original is selected. This is not yet
+most-song compatibility.
+
+Exact-revision Mario Kart and Star Fox services now pass host gates on 29/52
+and 20/53 local snapshots respectively. A separate 23-record demo includes nine
+Mario Kart and thirteen Star Fox music/longer-jingle snapshots plus native FF6.
+All demo records pass full-ROM switching/bar checks, with actual DSP
+mute/half/full master-volume checks for both new games. Other snapshots,
+including the original collection's Corneria, remain excluded from that service
+policy.
+
+### Experimental native-reset build
+
+```sh
+make ocp-native-rom SPC_DIR=/path/to/spcs
+```
+
+This writes the separate `build/OCP_Native_Reset_Experimental_HiROM.sfc` using
+`--hook-policy native-experimental --require-controls`. Exact Kart/Fox revisions
+use their native uploaders and a skip-time stack-return escape to the real IPL,
+then the existing full-SPC loader. Their playback code stays unpatched.
+Corneria, Asteroid/Venom and Bowser's Castle now pass full-ROM switching through
+this route, including repeated/backward transitions to other drivers.
+
+The delivered 122-record collection passed 247 playback/switch checks, including
+all 52 Kart and 55 Fox snapshots, seven FF6 snapshots and eight older services.
+Tests verified incoming code/sample bytes, actual changing bars, fixed-volume
+labels and bounded reset-error rendering. The Python suite passed 221 tests.
+
+Kart/Fox currently have **timeline bars and fixed volume**, not live DSP reads
+or arbitrary gain. The UI labels this explicitly. FF6 native controls and
+validated older services remain selectable. Unsupported records are excluded;
+this is not universal compatibility or real-hardware certification.
+The safe and previous experimental outputs are not overwritten.
+
+### Experimental FF4 service build
+
+```sh
+make ocp-ff4-rom SPC_DIR=/path/to/spcs
+```
+
+This separate `ff4-experimental` policy adds an exact-revision, per-song-gated
+FF4 scheduler service to the native-reset policy. The 45-record experimental
+collection contains 42 accepted FF4 snapshots plus one each of FF6, Mario Kart
+and Star Fox; 30 FF4 snapshots remain excluded. FF4 uses **live DSP-derived bars,
+complete-SPC switching and fixed volume**, with no automatic gain fades.
+Other build policies and the previously delivered 122-record ROM are unchanged.
+See [FF4 ROM validation and hardware checks](docs/spc-native-experiments.md#experimental-ff4-complete-spc-rom).
+This remains emulator-tested experimental software, not hardware certification.
+
+### Isolated FF4 adjustable-gain test
+
+`ff4-gain-experimental` is a separate **opt-in** policy. Only the exact
+eight FF4 music snapshots that passed both aged gain/audio gates and separate
+muted-start checks are accepted for adjustable FF4 volume; rejected snapshots
+are not silently promoted.
+The fixed-volume policy above is unchanged.
+
+```sh
+python3 tools/build_rom.py /path/to/Land_of_Dwarves.spc /path/to/The_Dreadful_Fight.spc \
+  /path/to/FF6_reference.spc \
+  --mode hirom --codec lzss --hook-policy ff4-gain-experimental \
+  --require-controls --ocp-font assets/fonts/font8x8.inc.c \
+  --out build/OCP_Custom_Gain_LZSS_HiROM.sfc --json
+```
+
+The latest driver batch is a 4 MB HiROM with fifteen songs: eight FF4 and seven
+FF6. FF4 supports levels
+0..16, signed dry/echo scaling, mute/recovery, fades and complete-SPC switching.
+It starts muted while preserving native mixer shadows; full gain restores
+the original writer routes. Spectrum timelines still use the **original**
+unmuted PCM. The optimized idle dispatcher preserves native register/flag effects
+and reduces timing overhead; Within the Giant and Illusionary World still fail
+strict audio gates and remain excluded. Hardware feedback confirms adjustable volume for all three songs in the previous
+expanded build, including The Dreadful Fight. Subsequent user testing of the
+fifteen-song batch found no major bugs; the follow-up build below needs new hardware testing.
+See [gain evidence and exclusions](docs/spc-native-experiments.md#isolated-adjustable-gain-hirom).
+
+The fifteen-song FF4/FF6 Mode 7 browser build was verified in Mesen. No new
+driver controls were admitted. The public release contains the builder, not
+those songs or a prefilled ROM.
+
+### Hidden T-Rex game
+
+Press **X + Select** from either player list view. The bordered **448x80**
+playfield is centered at `(256,180)` below the lists; an expanded divider slides
+up first and LEFT/RIGHT labels disappear. The shortcut is ignored in Mode 7.
+**Select** exits and restores the previous spectrum/expanded-list view.
+
+While open, **A/B/Up** start, jump or restart; hold jump for height and use
+**Down** to duck or fall faster. **Start** starts/restarts or pauses/resumes the
+game, not the music. **L/R** retain the player's existing next-song skipping
+and late-fade behavior. Other player controls are captured by the game. Best
+score survives closing/reopening the panel until reset.
+
+The native engine is shared with [`TRexRunner`](../TRexRunner/), not launched
+as another cartridge. Its buffers do not overlap SPC staging or player maps.
+Completed frames upload early in NMI, separately from player map transfers,
+without forced blank. The game uses the player's gray foreground and does not
+change its palette or upper text. Blocking full-SPC uploads still briefly hold
+game motion, just as they hold Mode 7 motion; this is not gapless playback.
+The runner reserves cartridge offsets `$390000..$3EFFFF`; remaining collection
+capacity is reported by the builder.
+
+Build outputs include `T-Rex-LICENSE` and `T-Rex-LICENSE.chromium`: distribute
+them with the ROM. Existing font notices still apply. Integration checks:
+
+```sh
+Mesen --testRunner tests/mesen/hidden_runner.lua build/OCP_View_Toggle_LZSS_HiROM.sfc \
+  --timeout=300 --enableStdout --snes.disableFrameSkipping=true --doNotSaveSettings \
+  > build/runner/mesen.log
+python3 tests/mesen/check_hidden_runner.py build/runner/mesen.log
+```
+
+All Makefile test-ROM targets now default to **HiROM**, with mapping-specific
+output filenames. Larger collections may be truncated by `--fit-first`; check
+the included/rejected counts. Explicit `MODE=exhirom` still selects the existing
+8 MB format, which is **not supported by the target flashcart**. Its 6 MB ExHiROM
+support does not make those 8 MB outputs usable; a 6 MB builder is not implemented.
+
+- [VGMTrans family knowledge and detector](docs/spc-families.md): pinned inventory
+  of 20 upstream families; detection is not permission to send driver commands.
+- [Compatibility implementation and validation](docs/spc-compatibility.md):
+  native adapters, scheduler/port isolation, evidence and limits.
+- [Mario Kart / Star Fox driver study](docs/spc-kart-fox.md): pinned disassemblies,
+  game-specific input isolation, tested revisions and remaining failures.
+- [Hardware-control audit and automated inspector assessment](docs/spc-analysis-audit.md):
+  shared DSP access versus universal hooks, confirmed echo/gain limitations,
+  SPCdra and a trace-driven driver archive.
+- [Headless execution-evidence archive](docs/spc-archive.md): resumable SQLite
+  batch tracing, conservative engine clustering and local, trace-seeded Ghidra
+  disassembly/decompilation. Expanded to 305 snapshots and 36 trace/revision
+  groups; 40 representative/longer cases passed 28,697 instruction-byte checks.
+  A bounded local SPCdra addressing repair passes ten semantic fixtures;
+  generated C remains unverified and does not authorize player controls.
+- [Native-command experiments](docs/spc-native-experiments.md): opt-in,
+  isolated FF6/Kart/Fox tests, paired native-gain measurements and an experimental
+  native-uploader/stack-return route to the real IPL, now integrated into a
+  separate opt-in full-SPC ROM loader.
+- [Isolated FF4 scheduler-service research](docs/spc-native-experiments.md#isolated-ff4-scheduler-service):
+  live eight-voice telemetry and actual IPL/uploaded-code execution, with 42/72
+  snapshots passing the strict paired-audio/response gate at two ages.
+  A separate opt-in FF4 ROM policy now tests complete loads/live bars at fixed
+  gain; no default FF4 adapter or blanket family approval.
+- [Native-sequence conversion](docs/spc-sequence.md): explicit opt-in subset,
+  exported to the player-owned runtime; unsupported commands reject conversion.
+- [Replay experiments](docs/spc-replay.md): bounded RAM/DSP capture, compression,
+  loops and replay report; cartridge streaming is not implemented.
+  Exports cover only their explicitly PCM-validated window, not complete songs.
+
+FF6 native music volume follows the snapshot's initial level and can be restored
+after muting. It replaces that driver's volume envelope, not an independent
+gain stage; native automatic fades are deliberately not enabled. `ERR4` in the
+codec position reports a native-volume acknowledgement timeout.
+
 ## Known limits
 
-- Only hooked drivers can switch songs. See "Track switching" above. 202
-  driver read sites are verified; about 12,400 songs match them, and the rest
-  of the 34,917 SPC files in the collection are not hookable yet.
-- Hardware behaviour is untested. Mesen was the only emulator used.
+- In the legacy policies only hooked songs can switch songs. See "Track switching" above. The safe build
+  previously hooked 1 and 78 of 135 respectively; the latter count is superseded,
+  not verified compatibility.
+  Unhooked songs play one-shot and cannot be left until a reset. Every song has bars
+  (hooked songs use the profile bars, the rest the timeline).
+- The hook for `007_Prologue_to_the_Tale` passed the snes_spc audio gate but was silent in Mesen (11 of 900
+  frames audible, against 877 unhooked). Its keys were removed from `tools/hook_sites_audio.json`, so the song plays
+  unhooked with a spectrum timeline (877 of 900 audible). Eight other hooked songs sampled in Mesen were audible.
+  The adaptive revision-specific Cardmaster service now passes this song,
+  including leaving it again, in the full-ROM test. The old generic-hook result
+  must not be used as evidence of an emulator defect.
+- Hardware behaviour is untested. Mesen and blargg's `snes_spc` are the only
+  emulators used. Different test outcomes are not evidence of an emulator
+  port-latch bug; protocol integration and timing must be checked independently.
 - An earlier Mesen test run released a held D-pad for one frame mid-hold, so
   the cursor moved twice. The cause was not established. The current build
   passes `tests/mesen/switch_songs.lua`, and the hold probe shows a continuous

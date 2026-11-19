@@ -37,9 +37,17 @@ from dual_layer_font import (  # noqa: E402
 )
 from lzss_codec import BLOCK_SIZE, lzss_encode_block  # noqa: E402
 import gfx_scene  # noqa: E402
+import trex_assets  # noqa: E402
 import ocp_ui  # noqa: E402
 import spc_bands  # noqa: E402
 import spc_hook  # noqa: E402
+import spc_accurate  # noqa: E402
+import spc_timeline  # noqa: E402
+import hook_audio  # noqa: E402
+import spc_native  # noqa: E402
+import spc_services  # noqa: E402
+import ff4_gain  # noqa: E402
+import spc_replay  # noqa: E402
 from ocp_font import build_hires_font, parse_plfont88_cp437  # noqa: E402
 from bios_boot import build_bios_art, build_bios_assets  # noqa: E402
 
@@ -61,6 +69,7 @@ REC_BASE = 0x10000
 REC_SIZE = 512
 REC_TABLE_OFFSET = 40
 SONG_MAX = 999
+NUMBER_TEXT = b"".join(f"{i + 1:>3} ".encode("ascii") for i in range(SONG_MAX))
 APU_BLOCKS = 65
 # Right-aligned compression label, shown on the bottom status row. Sits after the
 # 65-entry block table, which ends at REC_TABLE_OFFSET + 4 * APU_BLOCKS.
@@ -77,6 +86,13 @@ REC_CODEC_OFFSET = REC_SECS_OFFSET + 2
 REC_PROF_OFFSET = REC_CODEC_OFFSET + 1
 # Game title and artist from the ID666 tag, shown on the scrolling "playing" line.
 REC_GAME_OFFSET = 0x174
+# Spectrum timeline of a song without a driver hook (see tools/spc_timeline.py): 24-bit ROM address and
+# entry count (u16). Offsets 0x1B8 and 0x1BB, in asm/defs.inc as REC_SPEC and REC_SPEC_N.
+REC_SPEC_OFFSET = 0x1B8
+REC_SPEC_N_OFFSET = 0x1BB
+REC_NATIVE_OFFSET = 0x1BD
+REC_NATIVE_VOL_OFFSET = 0x1BE
+REC_SPEC_KIND_OFFSET = 0x1BF
 REC_ARTIST_OFFSET = REC_GAME_OFFSET + 32
 REC_SECS_DEFAULT = 180
 REC_SECS_MAX = 1000
@@ -151,6 +167,11 @@ class Song:
     game: str = ""
     artist: str = ""
     profiles: bytes = b""
+    timeline: bytes = b""
+    native: int = 0
+    native_volume: int = 0
+    control_path: str = "uncontrolled"
+    spectrum_kind: int = 0
 
 
 @dataclass
@@ -164,6 +185,11 @@ class SpcInfo:
     ram_used: int
     secs: int
     profiles: bytes
+    timeline: bytes = b""
+    native: int = 0
+    native_volume: int = 0
+    control_path: str = "uncontrolled"
+    spectrum_kind: int = 0
 
 
 def parse_song_secs(data: bytes) -> int:
@@ -189,7 +215,24 @@ def ascii_field(raw: bytes, width: int = 32) -> str:
     return text[:width].ljust(width)
 
 
-def parse_spc(path: Path) -> SpcInfo:
+def _parse_worker(job: tuple[Path, str, bool]) -> tuple[SpcInfo | None, str | None]:
+    """parse_spc for a pool worker: a bad file comes back as an error message, not an exception."""
+    path, policy, pcm_spectrum = job
+    try:
+        return parse_spc(path, policy, pcm_spectrum=pcm_spectrum), None
+    except BuildError as e:
+        return None, str(e)
+
+
+def hook_options(policy: str) -> dict:
+    """install_driver_hook arguments for a build policy. safe: the strict control-register check
+    and hook_sites.json. audio retains the experimental hot-site gate."""
+    if policy == "audio":
+        return {"table": hook_audio.audio_table(), "gate": hook_audio.audible_gate, "sites": "hot"}
+    return {}
+
+
+def parse_spc(path: Path, policy: str = "safe", *, pcm_spectrum: bool = False) -> SpcInfo:
     """Read an SPC file: registers, RAM image with the driver hook, and tags."""
     data = path.read_bytes()
     if len(data) < EXTRA_RAM_OFFSET + 64 or not data.startswith(SPC_SIG):
@@ -204,13 +247,70 @@ def parse_spc(path: Path) -> SpcInfo:
     artist = ascii_field(data[0xB1:0xD1]) if tagged else " " * 32
     ram = bytearray(data[0x100:0x10100])
     ram[0xFFC0:0x10000] = data[EXTRA_RAM_OFFSET:EXTRA_RAM_OFFSET + 64]
+    original_ram = bytes(ram)
     ram_used = len(ram) - ram.count(0)
     dsp = data[DSP_OFFSET:DSP_OFFSET + 128]
-    hook = spc_hook.install_driver_hook(ram, dsp, regs)
+    original_dsp = dsp
+    release = policy == "release"
+    adaptive = policy in ("adaptive", "native-experimental", "ff4-experimental", "ff4-gain-experimental")
+    owned = spc_replay.identify_player(bytes(ram), regs) if adaptive else False
+    adapter = (spc_native.identify(bytes(ram), experimental=True)
+               if policy in ("native-experimental", "ff4-experimental", "ff4-gain-experimental") and not owned else
+               spc_native.identify(bytes(ram)) if (adaptive or release) and not owned else None)
+    hook = spc_hook.HOOK_FULL if owned else spc_hook.HOOK_NONE
+    control_path = "common-runtime" if owned else "native" if adapter else "uncontrolled"
+    if adapter and adapter.identifier in (spc_native.KART, spc_native.FOX):
+        control_path = "native-reset"
+    if not (adapter or owned):
+        if release:
+            if hashlib.sha256(data).hexdigest() in ff4_gain.ACCEPTED_SNAPSHOTS:
+                try:
+                    patched, dsp = ff4_gain.install(data, bytes(ram), dsp, regs)
+                except ValueError as exc:
+                    raise BuildError(f"FF4 gain for {path.name}: {exc}") from exc
+                ram[:] = patched
+                hook = spc_hook.HOOK_FULL
+                adapter = spc_native.Adapter(spc_native.FF4_GAIN, spc_services.FF4_SCHEDULER.name, 0)
+                control_path = "ff4-service-gain"
+        elif adaptive:
+            ff4 = (policy in ("ff4-experimental", "ff4-gain-experimental") and
+                   spc_services.identify(bytes(ram), experimental=True) == spc_services.FF4_SCHEDULER)
+            if policy == "ff4-gain-experimental" and ff4:
+                try:
+                    patched, dsp = ff4_gain.install(data, bytes(ram), dsp, regs)
+                except ValueError as exc:
+                    raise BuildError(f"FF4 gain for {path.name}: {exc}") from exc
+                ram[:] = patched
+                hook = spc_hook.HOOK_FULL
+            elif policy == "ff4-experimental":
+                hook = spc_services.install(ram, dsp, regs, experimental=True)
+            else:
+                hook = spc_services.install(ram, dsp, regs)
+            if hook:
+                gain = ff4 and policy == "ff4-gain-experimental"
+                control_path = "ff4-service-gain" if gain else "ff4-service-fixed" if ff4 else "family-service"
+                if ff4:
+                    adapter = spc_native.Adapter(
+                        spc_native.FF4_GAIN if gain else spc_native.FF4_SERVICE,
+                        spc_services.FF4_SCHEDULER.name, 0)
+        if not hook and not (adaptive or release):
+            hook = spc_hook.install_driver_hook(ram, dsp, regs, **hook_options(policy))
+            if hook:
+                control_path = "hook-" + ("audio" if policy == "adaptive" else policy)
     apu = bytes(ram) + dsp + bytes(BLOCK_SIZE - len(dsp))
     profiles = spc_bands.song_profiles(bytes(ram), dsp) if hook == spc_hook.HOOK_FULL else b""
-    return SpcInfo(regs, apu, title, game, artist, hook, ram_used,
-                   parse_song_secs(data), profiles)
+    secs = parse_song_secs(data)
+    timeline = b""
+    if pcm_spectrum:
+        try:
+            timeline = spc_timeline.build_spectrum(original_ram, original_dsp, regs, secs)
+        except (OSError, ValueError, RuntimeError) as exc:
+            raise BuildError(f"FFT spectrum for {path.name}: {exc}") from exc
+    elif not release and hook != spc_hook.HOOK_FULL:
+        timeline = spc_timeline.build(bytes(ram), dsp, regs, secs)
+    return SpcInfo(regs, apu, title, game, artist, hook, ram_used, secs, profiles, timeline,
+                   adapter.identifier if adapter else 0, adapter.volume if adapter else 0,
+                   control_path, spc_timeline.SPECTRUM_KIND if pcm_spectrum else 0)
 
 
 def _encode_worker(args: tuple[bytes, bool, bool, str | None]) -> tuple[bytes, bytes | None, bytes | None]:
@@ -302,15 +402,16 @@ def cpu_address(rom_offset: int) -> int:
     return (bank << 16) | (rom_offset & 0xFFFF)
 
 
-def _place(off: int, size: int, free: tuple[tuple[int, int], ...]) -> int:
-    """Return the first offset >= off where size bytes fit inside one bank and
-    one free range. Raises RomOverflow when no range is left."""
+def _place(off: int, size: int, free: tuple[tuple[int, int], ...], *, bank_local: bool = True) -> int:
+    """Place within one free range, optionally allowing linear bank crossings."""
+    if bank_local and size > 0x10000:
+        raise RomOverflow("bank-local blob exceeds 64 KB")
     while True:
-        if (off & 0xFFFF) + size > 0x10000:
+        if bank_local and (off & 0xFFFF) + size > 0x10000:
             off = (off | 0xFFFF) + 1
             continue
         for lo, hi in free:
-            if lo <= off < hi:
+            if lo <= off and off + size <= hi:
                 return off
         later = [lo for lo, _ in free if lo > off]
         if not later:
@@ -350,7 +451,10 @@ def layout(songs: list[Song], m: RomMap) -> tuple[list[bytes], list[tuple[int, b
     for song in songs:
         rec = bytearray(REC_SIZE)
         rec[0:7] = song.regs
-        rec[7] = song.hook
+        rec[7] = song.hook | (4 if song.control_path in
+                             ("family-service", "ff4-service-fixed", "ff4-service-gain") else 0)
+        rec[REC_NATIVE_OFFSET] = song.native
+        rec[REC_NATIVE_VOL_OFFSET] = song.native_volume
         rec[8:40] = song.title.encode("ascii")
         label = compression_label(song.blocks).rjust(REC_LABEL_LEN)
         if len(label) > REC_LABEL_LEN:
@@ -363,11 +467,12 @@ def layout(songs: list[Song], m: RomMap) -> tuple[list[bytes], list[tuple[int, b
         rec[REC_GAME_OFFSET:REC_GAME_OFFSET + 32] = song.game.encode("ascii")
         rec[REC_ARTIST_OFFSET:REC_ARTIST_OFFSET + 32] = song.artist.encode("ascii")
 
-        def place_blob(payload: bytes) -> int:
+        def place_blob(payload: bytes, *, bank_local: bool = True) -> int:
             nonlocal off
-            if payload in placed:
+            if payload in placed and (not bank_local or
+                                      (placed[payload] & 0xFFFF) + len(payload) <= 0x10000):
                 return placed[payload]
-            off = _place(off, len(payload), m.free)
+            off = _place(off, len(payload), m.free, bank_local=bank_local)
             addr = cpu_address(off)
             placed[payload] = addr
             blobs.append((off, payload))
@@ -376,6 +481,15 @@ def layout(songs: list[Song], m: RomMap) -> tuple[list[bytes], list[tuple[int, b
 
         if song.profiles:
             rec[REC_PROF_OFFSET:REC_PROF_OFFSET + 3] = place_blob(song.profiles).to_bytes(3, "little")
+        if song.timeline:
+            stride = spc_timeline.SPECTRUM_BYTES if song.spectrum_kind == 1 else spc_timeline.ENTRY_BYTES
+            if song.spectrum_kind not in (0, 1) or len(song.timeline) % stride:
+                raise BuildError(f"invalid spectrum timeline for {song.path.name}")
+            rec[REC_SPEC_OFFSET:REC_SPEC_OFFSET + 3] = place_blob(
+                song.timeline, bank_local=song.spectrum_kind != 1).to_bytes(3, "little")
+            entries = len(song.timeline) // stride
+            rec[REC_SPEC_N_OFFSET:REC_SPEC_N_OFFSET + 2] = entries.to_bytes(2, "little")
+            rec[REC_SPEC_KIND_OFFSET] = song.spectrum_kind
         for j, (mode, payload) in enumerate(song.blocks):
             addr = place_blob(payload) if mode != MODE_ZERO else 0
             base = REC_TABLE_OFFSET + 4 * j
@@ -415,8 +529,10 @@ def _words(values: list[int]) -> bytes:
     return b"".join(v.to_bytes(2, "little") for v in values)
 
 
-def write_assets(ocp_font: Path | None = None) -> None:
+def write_assets(ocp_font: Path | None = None, defines: dict[str, int] | None = None,
+                 n: int = SONG_MAX) -> None:
     lines = ["; Generated by tools/build_rom.py. Do not edit.", ""]
+    lines.extend(f"{key} = {value}" for key, value in (defines or {}).items())
     if ocp_font is None:
         font = build_font_assets(FONT_DIR)
         _emit("font_chr", font.font_chr, lines)
@@ -443,8 +559,8 @@ def write_assets(ocp_font: Path | None = None) -> None:
         lines.append("hand_chr_end:")
         _emit("obj_cgram", hand.obj_cgram, lines)
         lines.append("obj_cgram_end:")
-    numtext = b"".join(f"{i + 1:>3} ".encode("ascii") for i in range(SONG_MAX))
-    _emit("numtext", numtext, lines)
+    # Empty playlist slots still need numbers when a ROM contains fewer than 64 songs.
+    _emit("numtext", NUMBER_TEXT if ocp_font is None else NUMBER_TEXT[:max(n, 64) * 4], lines)
     _emit("zero_byte", b"\x00", lines)
     if ocp_font is not None:
         pal1, pal2 = ocp_ui.style_palette_words()
@@ -458,6 +574,7 @@ def write_assets(ocp_font: Path | None = None) -> None:
         _emit("band_shift", spc_bands.shift_table(), lines)
         _emit("band_att", spc_bands.attenuation_table(), lines)
         _emit("band_generic", spc_bands.generic_profile(), lines)
+        _emit("timeline_steps", _words(list(spc_timeline.SPECTRUM_STEPS)), lines)
         try:
             bios_font, bios_pairs, bios_screen, bios_animation = build_bios_assets()
             bios_art = build_bios_art()
@@ -475,12 +592,11 @@ def write_assets(ocp_font: Path | None = None) -> None:
 
 def assemble(n: int, tass: str, asm_path: Path = ASM_MAIN, header: bytes = SHIPPING_HEADER,
              ocp_font: Path | None = None, defines: dict[str, int] | None = None) -> bytes:
-    write_assets(ocp_font)
+    write_assets(ocp_font, defines, n)
     out = BUILD_DIR / f"main_{n}.bin"
-    extra = [arg for k, v in (defines or {}).items() for arg in ("-D", f"{k}={v}")]
     # 64tass prints its banner to stdout; capture it so the JSON on stdout stays clean.
     proc = subprocess.run(
-        [tass, "--m65816", "-b", "-D", f"SONG_COUNT={n}", *extra, "-o", str(out), str(asm_path)],
+        [tass, "--m65816", "-b", "-D", f"SONG_COUNT={n}", "-o", str(out), str(asm_path)],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -529,9 +645,13 @@ def collect_files(inputs: list[str]) -> list[Path]:
 
 
 def build(args: argparse.Namespace) -> dict:
+    if args.hook_policy in ("release", "adaptive", "native-experimental", "ff4-experimental",
+                            "ff4-gain-experimental") and not args.ocp_font:
+        raise BuildError(f"the {args.hook_policy} control policy requires the OCP player (--ocp-font)")
     m = MAPS[args.mode]
     if args.ocp_font:
-        m = replace(m, free=((REC_BASE, GFX_OFF),))
+        # Reserve the embedded runner and Mode 7 payloads in the first 4 MB.
+        m = replace(m, free=((REC_BASE, trex_assets.ROM_OFFSET),) + m.free[1:])
     files = collect_files(args.inputs)
     if not files:
         raise BuildError("no SPC files given")
@@ -540,18 +660,37 @@ def build(args: argparse.Namespace) -> dict:
         raise BuildError("exomizer not found; install it or pass --exomizer PATH")
     tass = args.tass or shutil.which("64tass")
 
+    pcm_spectrum = bool(args.ocp_font)
+    if args.hook_policy == "release" and not spc_accurate.IPL_FILE.exists():
+        pcm_spectrum = False
+        print("warning: no local IPL; prerecorded FFT spectrum is unavailable", file=sys.stderr)
+    elif args.hook_policy == "release":
+        try:
+            spc_accurate.ipl_rom()
+            spc_accurate.library()
+        except (OSError, ValueError, RuntimeError) as exc:
+            raise BuildError(f"FFT spectrum setup: {exc}") from exc
     parsed = []
     skipped: list[str] = []
-    for f in files:
-        try:
-            info = parse_spc(f)
-        except BuildError as e:
+    with ProcessPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+        outcomes = list(pool.map(_parse_worker, [(f, args.hook_policy, pcm_spectrum) for f in files]))
+    for f, (info, error) in zip(files, outcomes):
+        if error is not None:
             skipped.append(f.name)
-            print(f"warning: skipping {e}", file=sys.stderr)
+            print(f"warning: skipping {error}", file=sys.stderr)
             continue
         parsed.append((f, info))
     if not parsed:
         raise BuildError("no valid SPC files given")
+    uncontrolled_excluded = []
+    if args.require_controls:
+        uncontrolled_excluded = [f.name for f, info in parsed if not (info.hook or info.native)]
+        parsed = [(f, info) for f, info in parsed if info.hook or info.native]
+        if uncontrolled_excluded:
+            print(f"excluding {len(uncontrolled_excluded)} songs without accepted controls",
+                  file=sys.stderr)
+        if not parsed:
+            raise BuildError("no songs passed the required control checks")
 
     unique = {b for _, info in parsed for b in split_blocks(info.apu) if any(b)}
     encoded = encode_unique_blocks(unique, args.codec, exo)
@@ -560,7 +699,8 @@ def build(args: argparse.Namespace) -> dict:
         chosen = [choose_block(b, args.codec, encoded.get(b, {})) for b in split_blocks(info.apu)]
         songs.append(Song(f, info.title, info.regs, chosen, info.hook,
                           (info.ram_used + 512) // 1024, info.secs,
-                          info.game, info.artist, info.profiles))
+                          info.game, info.artist, info.profiles, info.timeline,
+                          info.native, info.native_volume, info.control_path, info.spectrum_kind))
 
     total = len(songs)
     fit = max_fitting(songs, m)
@@ -570,11 +710,13 @@ def build(args: argparse.Namespace) -> dict:
     result = {
         "status": "ok",
         "mode": m.name,
+        "fft_spectrum": pcm_spectrum if args.ocp_font else None,
         "songs_total": total,
         "songs_included": fit,
         "songs_rejected": rejected,
         "first_rejected": songs[fit].path.name if rejected else None,
         "skipped_invalid": skipped,
+        "uncontrolled_excluded": uncontrolled_excluded,
         "rom_bytes_capacity": None,
         "rom_bytes_used": None,
         "rom_bytes_free": None,
@@ -598,6 +740,16 @@ def build(args: argparse.Namespace) -> dict:
         for mode, _ in s.blocks:
             counts[MODE_NAMES[mode]] = counts.get(MODE_NAMES[mode], 0) + 1
     result["block_modes"] = counts
+    result["control_paths"] = {
+        "native": sum(s.native not in (0, spc_native.FF4_SERVICE, spc_native.FF4_GAIN)
+                      for s in chosen_songs),
+        "hook": sum(s.hook != 0 for s in chosen_songs),
+        "uncontrolled": sum(s.native == 0 and s.hook == 0 for s in chosen_songs),
+    }
+    result["control_details"] = {
+        path: sum(s.control_path == path for s in chosen_songs)
+        for path in sorted({s.control_path for s in chosen_songs})
+    }
     if args.dry_run:
         return result
 
@@ -611,9 +763,14 @@ def build(args: argparse.Namespace) -> dict:
     if ocp_font:
         gfx_payload, gfx_offsets = gfx_scene.load_payload()
         defines = gfx_scene.assembler_defines(cpu_address(GFX_OFF), gfx_offsets)
+        try:
+            runner_payload = trex_assets.build_payload(tass)
+        except (OSError, ValueError, ImportError) as e:
+            raise BuildError(f"T-Rex assets: {e}") from e
     code = assemble(fit, tass, asm_path, header, ocp_font, defines)
     if ocp_font:
         blobs.append((GFX_OFF, gfx_payload))
+        blobs.append((trex_assets.ROM_OFFSET, runner_payload))
     rom = compose_rom(code, records, blobs, m)
     if args.out:
         out = Path(args.out)
@@ -622,6 +779,10 @@ def build(args: argparse.Namespace) -> dict:
         out = BUILD_DIR / name
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(rom)
+    if ocp_font:
+        for name in ("LICENSE", "LICENSE.chromium"):
+            shutil.copyfile(trex_assets.SOURCE / "assets/upstream" / name,
+                            out.parent / f"T-Rex-{name}")
     result["output"] = str(out)
     return result
 
@@ -632,8 +793,20 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", help="output .sfc path")
     ap.add_argument("--mode", default="hirom", choices=["hirom", "exhirom"])
     ap.add_argument("--codec", default="auto", choices=CODECS)
+    ap.add_argument("--hook-policy", default="safe",
+                    choices=["safe", "release", "audio", "adaptive", "native-experimental", "ff4-experimental",
+                             "ff4-gain-experimental"],
+                    help="driver hook gate: release (known FF6 revision and admitted FF4 snapshots; "
+                         "optional local IPL for FFT), safe (control registers, hook_sites.json) or "
+                         "audio (experimental: audible match, hook_sites_audio.json) or "
+                         "adaptive (revision-locked native/scheduler controls or owned runtime), "
+                         "native-experimental (opt-in Kart/Fox reset-only native uploaders), "
+                         "ff4-experimental (add per-song-gated fixed-gain FF4 services), "
+                         "ff4-gain-experimental (only accepted FF4 snapshots get adjustable gain)")
     ap.add_argument("--fit-first", action="store_true",
                     help="build with the first songs that fit instead of failing")
+    ap.add_argument("--require-controls", action="store_true",
+                    help="exclude songs without switching controls (native-experimental includes reset-only)")
     ap.add_argument("--dry-run", action="store_true", help="report capacity only")
     ap.add_argument("--exomizer", help="path to the exomizer binary")
     ap.add_argument("--tass", help="path to the 64tass binary")

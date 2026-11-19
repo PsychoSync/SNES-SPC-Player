@@ -171,8 +171,8 @@ check(function()
         expect((cell(20, col) & 0x3FF) == 0x40, "bars are still on screen")
     end
 end)
--- The second Select starts the CUBIC scene (graphics mode 2); the third returns to the bars.
-press({ select = true })
+-- X+Start enters the CUBIC scene; Select returns to the bars.
+press({ x = true, start = true })
 steps[#steps + 1] = {
     until_ready = function() return ram(0x07A6) == 2 and emu.getState()["ppu.bgMode"] == 7 end,
     limit = 900,

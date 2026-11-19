@@ -33,6 +33,7 @@ final class ROMBuilderCommandLineTests: XCTestCase {
     func testFontIsPassedToBuilder() {
         let arguments = commandLine(font: font, output: output)
         XCTAssertEqual(value(after: "--ocp-font", in: arguments), font.path)
+        XCTAssertEqual(value(after: "--hook-policy", in: arguments), "release")
     }
 
     func testNoFontMeansNoFontFlag() {
@@ -45,7 +46,8 @@ final class ROMBuilderCommandLineTests: XCTestCase {
     }
 
     func testDryRunOmitsOutputAndSongsFollowSeparator() {
-        let arguments = commandLine(output: nil)
+        let arguments = commandLine(font: font, output: nil)
+        XCTAssertEqual(value(after: "--hook-policy", in: arguments), "release")
         XCTAssertTrue(arguments.contains("--dry-run"))
         XCTAssertFalse(arguments.contains("--out"))
         XCTAssertEqual(Array(arguments.suffix(2)), ["--", "/spc/a.spc"])

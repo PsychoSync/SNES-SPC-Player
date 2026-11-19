@@ -1,57 +1,46 @@
-"""Graphics data for the CUBIC scene (graphics mode 2).
+"""Build the reflections-scene bank and generated GFX_* assembler offsets.
 
-The scene is a Mode 7 floor with OBJ sprites on top. Mode 7 uses the low bytes of the
-first 16K VRAM words (its map) and the high bytes of the same words (its characters).
-The OBJ tiles therefore live in the upper 16K words, from name base 2 (word $4000),
-with 16 tiles per name row so that 64x64 sprites can share the table.
+VRAM words $0000..$3FFF hold Mode 7; $4000..$5FFF hold 512 OBJ tiles.
+Mode 0 uses a 2bpp font at $6000, blank map at $7400 and song-list map
+at $7800. HDMA switches modes/maps at lines 8 and 64.
+Two glyph banks select gray/blue CGRAM colors, faded at the text band's edges.
 
-Payload layout (one 64 KB bank, see build_rom.py GFX_OFF). Offsets are written to
-cubic_scene.json and passed to the assembler as GFX_* constants:
+scene_objects builds the four objects, reflected sprite templates and
+16-byte/frame motion records. OBJ palettes 4..7 duplicate 0..3 for
+half-add reflections. The floor retains its rotation and CGRAM fades.
 
-    dice        16 frames of 2048 bytes (the agent's 4bpp layout, 8 tiles per row)
-    logo_obj    8192 bytes, names 0..255 with 16 tiles per name row
-    floor_idx   128 bytes, row template number for each Mode 7 map row
-    floor_tpl   4 x 256 bytes, row templates (interleaved low = map byte, high = character pixel)
-                 aligned to a 256-byte boundary so the CPU address is base + index * 256
-    vofs_base   673 bytes, direct-mode HDMA table for Mode 7 VOFS (copied to WRAM, scrolled per frame)
-    hdma_a      673 bytes, direct-mode HDMA table for Mode 7 matrix A (2 writes per line)
-    hdma_tm     449 bytes, direct-mode HDMA table for TM (sky lines hide the floor layer)
-    pal_obj     64 bytes, CGRAM 128..159 (dice palette then logo palette)
-    pal_floor   6 bytes, CGRAM 0..2 (sky, blue, grey)
-
-Mode 7 VRAM holds the map (low bytes) and the characters (high bytes) in the same words, so
-every row template is written in full. Only characters 0 and 1 are used: flat blue and grey.
-
-Only the pure functions run without Pillow. Regenerate the committed binary with a Python that
-has Pillow installed:
-    python3 tools/gfx_scene.py
+Regenerate with Pillow: python3 tools/gfx_scene.py
+ROM builds load the committed binary without needing Pillow.
 """
 
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
+import scene_objects
+
 LINES = 224
-HORIZON = 64                    # last sky line; the floor starts on the line after it
-FLOOR_DEPTH_OFFSET = 16         # depth of the first floor line; keeps the far floor from aliasing
-FLOOR_SCALE = 340               # matrix A = FLOOR_SCALE / depth texels per pixel (8.8 fixed point)
-# texel row = FLOOR_K / depth. Chosen so that the nearest line has the same texels per pixel
-# horizontally and vertically, which keeps the checker squares square at the bottom.
-FLOOR_K = FLOOR_SCALE * (LINES - HORIZON + FLOOR_DEPTH_OFFSET)
-TM_SKY = 0x10                   # OBJ only: the Mode 7 layer is off above the horizon
-TM_FLOOR = 0x11                 # OBJ and BG1
-# Depth fade: the floor is subtracted by a fixed colour (colour math on BG1 only), which darkens it
-# towards the horizon. 31 is black; the sprites are excluded from colour math, so they keep their colour.
-FADE_DARK = 26
+VANISH = 56
+SKY_LAST = 57
+TEX_CENTRE = 512
+SCREEN_CENTRE_X = 128
+SQUARE_TEXELS = 32
+SQUARE_PX_PER_DEPTH = 0.514
+CAMERA_F = 14160
+LOOKAHEAD = 64
+FLOOR_LINES = LINES - SKY_LAST - 1
+ANGLE_TABLE_BYTES = 3 + FLOOR_LINES * 3 + 1
+COLOUR_TABLE_BYTES = LINES * 3 + 1
+ADDRESS_TABLE_BYTES = LINES * 2 + 1
+FADE_STRENGTH = 1.0
 FLOOR_ROWS = 128
 FLOOR_TEMPLATES = 4
-DICE_FRAMES = 16
-DICE_FRAME_BYTES = 2048
-LOGO_TILES_W = 24               # 192 pixels
-LOGO_TILES_H = 6                # 42 pixels, padded to 48
 SKY_BGR = (0, 0, 0)
-
+TEXT_GREY = (176, 176, 176)
+TEXT_BLUE = (32, 96, 255)
+ROTATION_DEGREES = tuple(range(-8, 9, 2))
 OFFSETS_NAME = "cubic_scene.json"
 PAYLOAD_NAME = "cubic_scene.bin"
 ASSET_DIR = Path(__file__).resolve().parent.parent / "assets" / "graphics"
@@ -65,100 +54,109 @@ def words_bytes(values: list[int]) -> bytes:
     return b"".join(v.to_bytes(2, "little") for v in values)
 
 
-def vofs_value(y: int) -> int:
-    """13-bit Mode 7 vertical offset that puts texture row Y on line y (D = 1.0, so Y = y + VOFS)."""
-    if y <= HORIZON:
-        return 0
-    depth = y - HORIZON + FLOOR_DEPTH_OFFSET
-    texel_row = round(FLOOR_K / depth)
-    offset = (texel_row - y) % 1024
-    if offset >= 512:
-        offset -= 1024
-    return offset & 0x1FFF
+def fixed(value: float) -> int:
+    """Signed 8.8 matrix word."""
+    word = round(value * 256)
+    if not -32768 <= word <= 32767:
+        raise ValueError(f"matrix value {value} does not fit 8.8")
+    return word & 0xFFFF
 
 
-def matrix_a(y: int) -> int:
-    """Mode 7 matrix A (8.8 fixed point, texels per pixel) for line y. Sky lines are not drawn."""
-    if y <= HORIZON:
-        return 0
-    depth = y - HORIZON + FLOOR_DEPTH_OFFSET
-    return min(round(FLOOR_SCALE * 256 / depth), 0x7FFF)
+def matrix_line(y: int) -> tuple[int, int]:
+    """A/D projection; texture depth CAMERA_F / d is divided by d + LOOKAHEAD.
+
+    The camera is centered on screen x=128 and texture x=512. HOFS=384
+    and VOFS=cameraY+8 preserve this projection as the camera scrolls.
+    """
+    if y <= SKY_LAST:
+        return (0, 0)
+    d = y - VANISH
+    g = SQUARE_TEXELS / (SQUARE_PX_PER_DEPTH * d)
+    z = CAMERA_F / d
+    return (fixed(g), fixed(z / (d + LOOKAHEAD)))
 
 
-def fade_value(y: int) -> int:
-    """Fixed-colour intensity (0-31) that subtracts from the floor on line y: strongest at the horizon."""
-    if y <= HORIZON:
-        return 0
-    t = (y - HORIZON - 1) / (LINES - HORIZON - 1)
-    return round(FADE_DARK * (1 - t))
+def floor_brightness(y: int) -> float:
+    if y <= SKY_LAST:
+        return 1.0
+    t = (y - SKY_LAST - 1) / (FLOOR_LINES - 1)
+    return 1 - FADE_STRENGTH * (1 - t) ** 2
 
 
-def fade_table() -> bytes:
-    """Direct-mode HDMA table for $2132 (COLDATA), one byte per line. The top three bits select
-    blue, green and red, so $E0 | n sets all three components to n."""
-    table = bytearray()
-    for y in range(LINES):
-        table += bytes([1, 0xE0 | fade_value(y)])
+def mode_table() -> bytes:
+    # Mode 4 DMA writes $2105..$2108; BG2 is disabled throughout.
+    return bytes((8, 0, 0, 0x74, 0, 56, 0, 0, 0x78, 0,
+                  127, 7, 0, 0x78, 0, 33, 7, 0, 0x78, 0, 0))
+
+
+def matrix_table(register: int) -> bytes:
+    table = bytearray([SKY_LAST + 1]) + bytes(2)
+    for y in range(SKY_LAST + 1, LINES):
+        table += bytes([1]) + matrix_line(y)[register].to_bytes(2, "little")
+    table += b"\x00"
+    assert len(table) == ANGLE_TABLE_BYTES
+    return bytes(table)
+
+
+def rotated_matrix_line(y: int, degrees: int) -> tuple[int, int, int, int]:
+    a, d = (word - 65536 if word & 0x8000 else word for word in matrix_line(y))
+    angle = math.radians(degrees)
+    return (fixed(a / 256 * math.cos(angle)), fixed(-d / 256 * math.sin(angle)),
+            fixed(a / 256 * math.sin(angle)), fixed(d / 256 * math.cos(angle)))
+
+
+def rotation_table(pair: int, degrees: int) -> bytes:
+    """Mode 3 HDMA writes adjacent matrix registers as two little-endian words."""
+    table = bytearray([SKY_LAST + 1]) + bytes(4)
+    for y in range(SKY_LAST + 1, LINES):
+        values = rotated_matrix_line(y, degrees)
+        table += bytes([1]) + words_bytes(values[pair * 2:pair * 2 + 2])
     return bytes(table + b"\x00")
 
 
-def hdma_tables() -> tuple[bytes, bytes, bytes]:
-    """(VOFS table, matrix A HDMA table, TM HDMA table). All three are direct-mode HDMA tables:
-    count 1 then the data for one line, and a zero byte ends each table.
+def with_rotation_tables(payload: bytes, offsets: dict[str, int]) -> tuple[bytes, dict[str, int]]:
+    data, result = bytearray(payload), dict(offsets)
+    if "rot_ab" not in result:
+        for pair, name in enumerate(("rot_ab", "rot_cd")):
+            result[name] = len(data)
+            for degrees in ROTATION_DEGREES:
+                data += rotation_table(pair, degrees)
+    result["count_rotation_table"] = len(rotation_table(0, 0))
+    for left, name in ((True, "bar_left"), (False, "bar_right")):
+        if name not in result:
+            result[name] = len(data)
+            for height in range(0, 73, 2):
+                for row in range(9):
+                    state = min(4, max(0, (height - (64 - row * 8)) // 2))
+                    if height == 72 and row == 0:
+                        state = 5
+                    data.append(state * (6 if row == 0 else 5) if left else state)
+    if len(data) > 0x10000:
+        raise ValueError(f"graphics bank overflows: {len(data)} bytes")
+    return bytes(data), result
 
-    The VOFS table is copied to WRAM and rewritten with the floor scroll added every frame.
-    """
-    vofs = bytearray()
-    matrix = bytearray()
-    tm = bytearray()
+
+def text_brightness(y: int) -> float:
+    return max(0.0, min(1.0, (y - 7) / 8, (64 - y) / 8))
+
+
+def colour_table(rgb: tuple[int, int, int], text_rgb: tuple[int, int, int]) -> bytes:
+    table = bytearray()
     for y in range(LINES):
-        vofs += bytes([1]) + vofs_value(y).to_bytes(2, "little")
-        matrix += bytes([1]) + matrix_a(y).to_bytes(2, "little")
-        tm += bytes([1, TM_SKY if y <= HORIZON else TM_FLOOR])
-    return bytes(vofs + b"\x00"), bytes(matrix + b"\x00"), bytes(tm + b"\x00")
+        source, brightness = (text_rgb, text_brightness(y)) if y < 64 else (rgb, floor_brightness(y))
+        scaled = tuple(round(c * brightness) for c in source)
+        table += bytes([1]) + words_bytes([bgr555(*scaled)])
+    table += b"\x00"
+    assert len(table) == COLOUR_TABLE_BYTES
+    return bytes(table)
 
 
-def dice_frames(raw: bytes) -> bytes:
-    if len(raw) != DICE_FRAMES * DICE_FRAME_BYTES:
-        raise ValueError(f"dice file must be {DICE_FRAMES * DICE_FRAME_BYTES} bytes, got {len(raw)}")
-    return raw
-
-
-def logo_obj(indices: list[list[int]]) -> bytes:
-    """8192 bytes of 4bpp tiles for three 64x64 logo sprites.
-
-    indices[y][x] is the palette index (0 = transparent) for a 192x48 logo. Name n of band
-    0 (names 0..127) holds sprite 0 in columns 0..7 and sprite 1 in columns 8..15. Band 1
-    (names 128..255) holds sprite 2 in columns 0..7.
-    """
-    tiles = bytearray(256 * 32)
-    for name in range(256):
-        sprite, column, row = logo_name_tile(name)
-        if sprite is None:
-            continue
-        logo_column = sprite * 8 + column
-        pixels = [[0] * 8 for _ in range(8)]
-        if row < LOGO_TILES_H:
-            for py in range(8):
-                for px in range(8):
-                    pixels[py][px] = indices[row * 8 + py][logo_column * 8 + px]
-        tiles[name * 32:(name + 1) * 32] = tile_4bpp(pixels)
-    return bytes(tiles)
-
-
-def logo_name_tile(name: int) -> tuple[int | None, int, int]:
-    """(sprite, tile column inside the sprite, tile row) for an OBJ name in the logo area."""
-    band, rest = divmod(name, 128)
-    row, column = divmod(rest, 16)
-    if band == 0:
-        return (column // 8, column % 8, row)
-    if column < 8:
-        return (2, column, row)
-    return (None, 0, row)
+def address_table() -> bytes:
+    """Reset CGRAM to index 1 for text colors above, floor colors below."""
+    return bytes([1, 1]) * LINES + b"\x00"
 
 
 def tile_4bpp(pixels: list[list[int]]) -> bytes:
-    """One 8x8 tile in SNES 4bpp planar form: bitplanes 0 and 1 for each row, then 2 and 3."""
     out = bytearray(32)
     for row in range(8):
         for plane_pair, base in ((0, 0), (2, 16)):
@@ -176,13 +174,7 @@ def tile_4bpp(pixels: list[list[int]]) -> bytes:
 
 
 def floor_rows(char_map: list[list[int]]) -> tuple[list[int], list[bytes]]:
-    """Row templates for the Mode 7 map. Returns (template number per row, unique templates).
-
-    char_map[row][column] is the character (0 or 1) of each 8x8 texel cell of the 1024x1024
-    texture. Character 0 is drawn in palette slot 1 and character 1 in slot 2. Row 0 of
-    the VRAM map shares its words with the character data, so its high bytes carry the
-    palette slot of the characters that live there (words 0..63 and 64..127).
-    """
+    """Interleave the map's low bytes with flat character pixels in the high bytes."""
     templates: list[bytes] = []
     indices: list[int] = []
     for row in range(FLOOR_ROWS):
@@ -200,12 +192,10 @@ def floor_rows(char_map: list[list[int]]) -> tuple[list[int], list[bytes]]:
     return indices, templates
 
 
-def build_payload(dice: bytes, logo: bytes, char_map: list[list[int]],
+def build_payload(art: dict[str, bytes], char_map: list[list[int]],
                   sky: tuple[int, int, int], blue: tuple[int, int, int], grey: tuple[int, int, int],
-                  dice_pal: bytes, logo_pal: bytes) -> tuple[bytes, dict[str, int]]:
-    """The whole graphics bank and the offset of each part (offsets are from the bank start)."""
+                  text_font: bytes) -> tuple[bytes, dict[str, int]]:
     indices, templates = floor_rows(char_map)
-    vofs, matrix, tm = hdma_tables()
     payload = bytearray()
     offsets: dict[str, int] = {}
 
@@ -215,80 +205,64 @@ def build_payload(dice: bytes, logo: bytes, char_map: list[list[int]],
         offsets[name] = len(payload)
         payload.extend(data)
 
-    place("dice", dice)
-    place("logo_obj", logo)
+    for name, data in art.items():
+        place(name, data)
+    place("text_font", text_font)
     place("floor_idx", bytes(indices))
     place("floor_tpl", b"".join(templates).ljust(FLOOR_TEMPLATES * 256, b"\x00"), align=256)
-    place("vofs_base", vofs)
-    place("hdma_a", matrix)
-    place("hdma_tm", tm)
-    place("hdma_fade", fade_table())
-    place("pal_obj", dice_pal + logo_pal)
-    place("pal_floor", words_bytes([bgr555(*sky), bgr555(*blue), bgr555(*grey)]))
-    if len(payload) > 0x10000:
-        raise ValueError(f"graphics bank overflows: {len(payload)} bytes")
-    return bytes(payload), offsets
-
+    place("mat_a", matrix_table(0))
+    place("mat_d", matrix_table(1))
+    place("cg_addr", address_table())
+    place("cg_blue", colour_table(blue, TEXT_GREY))
+    place("cg_grey", colour_table(grey, TEXT_BLUE))
+    place("hdma_mode", mode_table())
+    place("pal_floor", words_bytes([bgr555(*sky), bgr555(*blue), bgr555(*grey),
+                                   bgr555(32, 96, 255)]))
+    offsets["count_frames"] = len(art["obj_tracks"]) // 16
+    offsets["count_objects"] = len(art["obj_templates"]) // 8
+    return with_rotation_tables(bytes(payload), offsets)
 
 
 def load_payload(directory: Path = ASSET_DIR) -> tuple[bytes, dict[str, int]]:
-    """The committed payload and its offsets (no Pillow needed)."""
     payload = (directory / PAYLOAD_NAME).read_bytes()
     offsets = json.loads((directory / OFFSETS_NAME).read_text())
-    return payload, offsets
+    return with_rotation_tables(payload, offsets)
 
 
 def assembler_defines(base: int, offsets: dict[str, int]) -> dict[str, int]:
-    """GFX_* constants for the assembler: CPU addresses of each part."""
-    return {f"GFX_{name.upper()}": base + offset for name, offset in offsets.items()}
+    return {f"GFX_{name.upper()}": (offset if name.startswith("count_") else base + offset)
+            for name, offset in offsets.items()}
 
 
 def main() -> int:
-    # Pillow is only needed to convert the source images.
     from PIL import Image
+    from ocp_font import parse_plfont88_cp437
 
-    logo_img = Image.open(ASSET_DIR / "cubic_logo_192.png").convert("RGBA")
-    if logo_img.size != (LOGO_TILES_W * 8, 42):
-        raise SystemExit(f"logo must be 192x42, got {logo_img.size}")
-    rgb = logo_img.convert("RGB")
-    quant = rgb.quantize(colors=15)
-    palette = quant.getpalette()[:45]
-    logo_pal_words = [0] + [bgr555(palette[i * 3], palette[i * 3 + 1], palette[i * 3 + 2]) for i in range(15)]
-    logo_pal = words_bytes(logo_pal_words)
-    indices = [[0] * (LOGO_TILES_W * 8) for _ in range(LOGO_TILES_H * 8)]
-    for y in range(42):
-        for x in range(LOGO_TILES_W * 8):
-            if logo_img.getpixel((x, y))[3] >= 128:
-                indices[y][x] = quant.getpixel((x, y)) + 1
-
+    glyphs = parse_plfont88_cp437((ASSET_DIR.parent / "fonts" / "font8x8.inc.c").read_text())
+    art = scene_objects.build_art(ASSET_DIR, tile_4bpp,
+                                  lambda rgb: words_bytes([bgr555(*rgb)]))
+    # Separate glyph banks select CGRAM 1 (gray) or 2 (blue) without another HDMA channel.
+    text_font = b"".join(bytes(value for bits in glyph for value in
+                              ((bits, 0) if bank == 0 else (0, bits)))
+                         for bank in range(2) for glyph in glyphs)
     floor_img = Image.open(ASSET_DIR / "cubic_floor_1024.png").convert("RGB")
     colours = floor_img.getcolors(maxcolors=4)
-    colours = sorted(colours, reverse=True)[:2]
-    if len(colours) != 2:
+    if colours is None or len(colours) != 2:
         raise SystemExit("the floor texture must have exactly two colours")
-    blue = next(rgb_value for _, rgb_value in colours if rgb_value[2] > rgb_value[0])
-    grey = next(rgb_value for _, rgb_value in colours if rgb_value != blue)
+    blue = next(rgb for _, rgb in colours if rgb[2] > rgb[0])
+    grey = next(rgb for _, rgb in colours if rgb != blue)
     char_map = []
     for row in range(128):
         line = []
         for column in range(128):
             x = (column * 8 + 4) * floor_img.size[0] // 1024
             y = (row * 8 + 4) * floor_img.size[1] // 1024
-            pixel = floor_img.getpixel((x, y))
-            line.append(0 if pixel == blue else 1)
+            line.append(0 if floor_img.getpixel((x, y)) == blue else 1)
         char_map.append(line)
-
-    dice = dice_frames((ASSET_DIR / "dice_spin" / "dice_spin_4bpp.bin").read_bytes())
-    dice_pal = (ASSET_DIR / "dice_spin" / "dice_spin_4bpp.pal").read_bytes()
-    if len(dice_pal) != 32:
-        raise SystemExit("the dice palette must be 32 bytes")
-
-    payload, offsets = build_payload(dice, logo_obj(indices), char_map, SKY_BGR, blue, grey,
-                                     dice_pal, logo_pal)
+    payload, offsets = build_payload(art, char_map, SKY_BGR, blue, grey, text_font)
     (ASSET_DIR / PAYLOAD_NAME).write_bytes(payload)
     (ASSET_DIR / OFFSETS_NAME).write_text(json.dumps(offsets, indent=2) + "\n")
     print(f"wrote {len(payload)} bytes to {ASSET_DIR / PAYLOAD_NAME}")
-    print(f"floor templates: {len(set(floor_rows(char_map)[0]))} rows, {len(floor_rows(char_map)[1])} unique")
     return 0
 
 

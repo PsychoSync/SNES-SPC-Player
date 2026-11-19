@@ -1,42 +1,14 @@
 # SNES SPC Player
 
-A Super Nintendo ROM that plays SPC700 music. (rom interface still a work-in-progress)
+Build a 4 MB HiROM from your own `.spc` files with [SNES SPC Player Builder 1.4](https://github.com/PsychoSync/SNES-SPC-Player/releases/tag/v1.4) for macOS 13+ (Intel and Apple silicon).
 
-Smaller songs, more songs per ROM
+- **512×224 player:** animated BIOS-style boot, spectrum panel, expandable song and playlist views, and a replaceable font.
+- **Select** toggles the spectrum and expanded lists. **X + Start** opens the Mode 7 scene: **Up/Down** browse, **A** plays, and **Left/Right** steer. The list stays still until you browse; the selected title is blue. **Select** exits.
+- **X + Select** opens the hidden T-Rex game from the player. **Select** exits; **L/R** still skip tracks.
+- **SSPB** previews `.spc` and `.ssb` files, reports byte-based ROM capacity, and offers raw, Auto, LZSS and Exomizer codecs.
 
-- Shared sample pool: Identical instrument samples are stored once, even when many songs use them.
-- Shared RAM pages: Identical 256-byte blocks of song memory are stored once across songs. The builder keeps whichever layout is smaller.
-- Automatic tag stripping: Song metadata is removed to save space.
-- Smart block compression: Song data is split into 1 KB blocks. Each block uses the best of raw, LZSS, Exomizer, or zero-fill. Blocks that wouldn't shrink stay uncompressed.
-- Empty-space elimination: Unused memory costs almost nothing in the ROM.
-- Choice of codec: In Settings (Cmd-,) pick None (raw, fastest preloads), Auto, LZSS or Exomizer.
-- 512×224 player: the official player, with a 512×224 screen. Its built-in 8×8 font can be replaced in Settings with a TrueType (.ttf), OpenType (.otf) or font8x8.inc.c font.
-- Byte-based capacity meter: The builder shows exactly how much ROM space is left, not a guessed song count.
-- Built-in SPC inspector: Shows a full report for any song: sample map, hashes, and checks on the sound-chip state.
+Extract the app and place it in the [matching source checkout](https://github.com/PsychoSync/SNES-SPC-Player/archive/refs/tags/v1.4.zip), alongside this README. Install Python 3.10+ and open the app. It bundles its build tools; normal ROM builds need neither Pillow nor an IPL dump. The optional prerecorded FFT spectrum needs a locally supplied IPL and a C++ toolchain. Playback controls depend on the SPC driver; unsupported songs may require resetting the console to switch tracks.
 
+No music files or prefilled ROMs are distributed. Use SPC dumps you are entitled to use.
 
-## Layout
-
-- `SnesCubicPlayer/`: the SPC700 player ROM. It has the 65816 source (`asm/`), the ROM builder (`tools/build_rom.py`), tests, and the macOS app.
-- `SnesCubicPlayer/macOS/SFCBuilder/`: the macOS app (SNES SPC Player Builder). It previews `.spc` and `.ssb` files, picks songs, and builds the ROM with `SnesCubicPlayer/tools/build_rom.py`.
-- `archive/`: the previous ROM generator, SPC player, and bank builder apps. They are kept for reference only and are not maintained.
-
-The app lives inside `SnesCubicPlayer/` and finds the player by searching up from its own location.
-
-## Music files are not included
-
-This repository does not ship `.spc` files, ROMs, or tracker modules. They are
-copyrighted. Supply your own `.spc` dumps from music you are entitled to use.
-
-## Building
-
-Requires `64tass`, `exomizer` and Python 3.10 or newer. The app needs the Swift toolchain (Xcode) on macOS.
-
-```sh
-make -C SnesCubicPlayer test
-make -C SnesCubicPlayer rom SPC_DIR=/path/to/spcs MODE=hirom   # or MODE=exhirom
-make -C SnesCubicPlayer/macOS/SFCBuilder app                    # build/SNES SPC Player Builder.app
-```
-
-Run `python3 SnesCubicPlayer/tools/build_rom.py --help` for the options. The HiROM or ExHiROM choice is made when the ROM is built.
-See [SnesCubicPlayer/README.md](SnesCubicPlayer/README.md) for the player and [SnesCubicPlayer/macOS/SFCBuilder/README.md](SnesCubicPlayer/macOS/SFCBuilder/README.md) for the app.
+See the [builder guide](SnesCubicPlayer/macOS/SFCBuilder/README.md) for setup or the [player guide](SnesCubicPlayer/README.md) for command-line builds and driver details.

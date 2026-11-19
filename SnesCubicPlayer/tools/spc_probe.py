@@ -8,6 +8,7 @@ song's own driver, so that the track-switching hook can be placed on code that r
 from __future__ import annotations
 
 import json
+import os
 
 import shutil
 import subprocess
@@ -30,16 +31,22 @@ class ProbeError(RuntimeError):
 
 def binary() -> Path:
     """The compiled probe, rebuilt when the C source is newer."""
+    bundled = os.environ.get("SSPB_SPC_PROBE")
+    if bundled:
+        return Path(bundled)
     if BINARY.exists() and BINARY.stat().st_mtime >= SOURCE.stat().st_mtime:
         return BINARY
     compiler = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if compiler is None:
         raise ProbeError("no C compiler found to build spc_probe")
     BINARY.parent.mkdir(parents=True, exist_ok=True)
-    result = subprocess.run([compiler, "-std=c99", "-O2", "-o", str(BINARY), str(SOURCE)],
-                            capture_output=True, text=True)
-    if result.returncode != 0:
-        raise ProbeError(f"spc_probe build failed:\n{result.stderr}")
+    with tempfile.TemporaryDirectory(dir=BINARY.parent) as temp:
+        output = Path(temp) / BINARY.name
+        result = subprocess.run([compiler, "-std=c99", "-O2", "-o", str(output), str(SOURCE)],
+                                capture_output=True, text=True)
+        if result.returncode != 0:
+            raise ProbeError(f"spc_probe build failed:\n{result.stderr}")
+        output.replace(BINARY)
     return BINARY
 
 
@@ -71,7 +78,8 @@ def run(image: bytes, cycles: int, pokes: dict[int, int] | None = None, run_more
     """Run the image for cycles, set the SNES->SPC port latches from pokes, run run_more more.
 
     Returns the probe's JSON: ipl (the IPL ROM was entered), dsp_sites [pc, total, late],
-    port_sites [pc, reads], targets, latch_out (SPC->SNES ports) and the final registers.
+    port_sites [pc, reads],
+    targets, latch_out (SPC->SNES ports) and the final registers.
     """
     exe = binary()
     with tempfile.TemporaryDirectory() as tmp:

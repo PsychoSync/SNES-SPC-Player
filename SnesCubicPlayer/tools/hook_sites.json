@@ -1,1008 +1,158 @@
 {
-  "0295152c35863c338e16b37d8af2e742": {
-    "read": "ksn3/ksn3-02.spc $0900",
-    "songs_in_survey": 30,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
   "03e465c6644f84341e02f232b1a68661": {
-    "read": "gam/gam-01a.spc $0448, sbb/sbb-27.spc $0448, sb2/sb2-07.spc $0448, soulb/soulb-07.spc $0448",
-    "songs_in_survey": 52,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
+    "read": "$0448 (gam-01a.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "05f758295b72c459003d552ca11a3e4c": {
-    "read": "ksn2/ksn2-v01.spc $0855",
-    "songs_in_survey": 19,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "11bea6c3b82dff9c648bb65de94e5e90": {
+    "read": "$199F (pm-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "0cf1d60271b6d940b9869ce90faeba06": {
-    "read": "lts/lts-b01.spc $0E7C, prmn/prmn-01.spc $0E7C",
-    "songs_in_survey": 81,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "191b38013a24d5ff54baa377c730ed5d": {
+    "read": "$FF61 (gkh-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "0ff574a70a19f880438bda2a30638c59": {
-    "read": "sgo/sgo-17.spc $089B, spata/spata-b02.spc $089B",
-    "songs_in_survey": 49,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "221f7a810fb6847afd02703d27724255": {
+    "read": "$0B18 (warl-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "1052a48682d271b59dcb3f16d3a91686": {
-    "read": "$0C3A opcode F8 reads $F4 (dt-01.spc)",
-    "verified": "Mesen: DSP exchange echo and IPL switch"
+  "37f756672c5a302f83885e427cf8687e": {
+    "read": "$0543 (sumj3-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "108ac0cba49897a271e564ba6d9ac24f": {
-    "read": "ctj/ctj-07.spc $02A3",
-    "songs_in_survey": 21,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "3c5fb56e48607c029bed8e12e4841f68": {
+    "read": "$0855 (obg-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "1268bf550f01d1723661bde1c67121a6": {
-    "read": "suno/suno-v01.spc $0938, sshg/sshg-02.spc $0938, tko/tko-08.spc $0938, sumj/sumj-01.spc $0938, sshg2/sshg2-16.spc $0938, mhnr/mhnr-04.spc $0938",
-    "songs_in_survey": 83,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
+  "457778f563ca114932713f134b4fa4ec": {
+    "read": "$0863 (wozz-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "156ddf5b074e60fe8e6fcf459e6db5e1": {
-    "read": "umizm/umizm-15.spc $06C8",
-    "songs_in_survey": 26,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "4eadc3ad939f8ebaf14bee2761ba0e5b": {
+    "read": "$044F (bof-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "19b5b08a01229b511b46e9e87ee1d5bd": {
-    "read": "sfpw/sfpw-15.spc $0F93, sfs/sfs-04.spc $0F93",
-    "songs_in_survey": 66,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "4fb3e87e67dfffca42d4e03c2b140629": {
+    "read": "$08BB (temu-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "19e3e6533df250a1851bb5700685d6f1": {
-    "read": "nl/nl-01.spc $0D04",
-    "songs_in_survey": 25,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "1b4161bd88dc1d5a69eb90ccfab92ac7": {
-    "read": "rcop3/rcop3-05.spc $04D4, push/push-11.spc $04D4",
-    "songs_in_survey": 15,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "1c02e1f7cbed87fe0c447d58d6c4481f": {
-    "read": "sv4/sv4-02.spc $0D9D, zan2/zan2-01.spc $0DA2",
-    "songs_in_survey": 35,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "1f6b7f520319d0c2e6ac2b482f0315bd": {
-    "read": "smk/smk-20.spc $08F7",
-    "songs_in_survey": 52,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "23fb19b571ff48bf75995c04e89da64a": {
-    "read": "pipe/pipe-04.spc $0936",
-    "songs_in_survey": 25,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "24ac4d5f6a13409de0319ca783a30242": {
-    "read": "3nkb/3nkb-02.spc $11CC, sjp3/sjp3-08.spc $11A8",
-    "songs_in_survey": 29,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "252bdd26885bba7ee1792afaba8b62bd": {
-    "read": "wally/wally-s01.spc $0855, accb/accb-01.spc $0855",
-    "songs_in_survey": 127,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "26811a075a5aa02f615d61f85fe0326c": {
-    "read": "pgae/pgae-b02.spc $0384, pga96/pga96-04.spc $0384",
-    "songs_in_survey": 9,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "283abb9aefa9645519980775da1ce559": {
-    "read": "smw/smw-12d.spc $05AC",
-    "songs_in_survey": 64,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "2897f9914bab482850ab58a4c0e6781a": {
-    "read": "msfr/msfr-03.spc $2ECE, gen2/gen2-17.spc $3650",
-    "songs_in_survey": 58,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "29786920c545af7ddfe75282397384cf": {
-    "read": "ptws/ptws-01.spc $05B7",
-    "songs_in_survey": 21,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "298788f01fcb1a21691a5fd2156046f4": {
-    "read": "wh/wh-23.spc $0B21, bdb2/bdb2-11.spc $0B11",
-    "songs_in_survey": 65,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "2ad05f3e713077b131e37de8e212032c": {
-    "read": "hb/hb-202.spc $0900, shsa/shsa-06.spc $0900",
-    "songs_in_survey": 42,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "2af675c6bce8e5d98417dbd7f991f5e7": {
-    "read": "gd3/gd3-01.spc $0776, gg/gg-01.spc $075E",
-    "songs_in_survey": 149,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "2ddde3daff86fa1ac6abfcbbc14367fe": {
-    "read": "sgod/sgod-13.spc $1A30",
-    "songs_in_survey": 19,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "2e7d25eac994db0edf6c23282a504e1c": {
-    "read": "sima/sima-21.spc $067F",
-    "songs_in_survey": 29,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "30a7024ab74e7bc76edd88c388456943": {
-    "read": "kny/kny-s05.spc $11C7",
-    "songs_in_survey": 64,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "3438b6f4f076511344ac3d4ae86b7868": {
-    "read": "snkk/snkk-01.spc $0CD0",
-    "songs_in_survey": 21,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "3451c2821fa6812b662baef264953dcf": {
-    "read": "card/card-20.spc $08E1",
-    "songs_in_survey": 35,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "35f745408a4d440984ec5c49060182c9": {
-    "read": "col/col-b06.spc $06C7, oelo/oelo-07.spc $06C7",
-    "songs_in_survey": 30,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "3666a1bce67a838e7f2f8472c4125199": {
-    "read": "mcp/mcp-10.spc $0508, iog/iog-12.spc $0508",
-    "songs_in_survey": 41,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "384c8fcc20c6835245752a671418f449": {
-    "read": "mcsd/mcsd-s01.spc $04E4, sai/sai-14.spc $04E4",
-    "songs_in_survey": 42,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "38c1807a8eedae649160da1879a54efd": {
-    "read": "majt/majt-06.spc $04DF",
-    "songs_in_survey": 27,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "39de7692b82e0b843521892822ef97ea": {
-    "read": "jboy2/jboy2-25.spc $085D, hp94/hp94-16.spc $085D",
-    "songs_in_survey": 48,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "3ed9ca0196068e39c7c61a82471ee1a3": {
-    "read": "bg/bg-03.spc $08DA, xak/xak-01.spc $08DA",
-    "songs_in_survey": 97,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "42c9125e98e5802b29feda1d9f5e1acd": {
-    "read": "abd/abd-01.spc $0E3C, sshg3/sshg3-10.spc $0E3C",
-    "songs_in_survey": 42,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "42cf2c2fd93d298905f3ea8f13806ec1": {
-    "read": "u7/u7-23.spc $02B9",
-    "songs_in_survey": 20,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "46bfe8a606bcbdbbaa08c3866a2d6d15": {
-    "read": "knt2/knt2-01.spc $0A07",
-    "songs_in_survey": 20,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "48c86b4c303ea1f7e03d65c26cb90beb": {
-    "read": "ncb/ncb-21.spc $16A7",
-    "songs_in_survey": 27,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "4d7c438c482b91b337361bf50352a002": {
-    "read": "fh2/fh2-24.spc $1541, he4/he4-05.spc $15F0",
-    "songs_in_survey": 112,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "511044f900e16e4b53081bafc576c272": {
-    "read": "actr2/actr2-11.spc $0503, rtrek/rtrek-06.spc $0503",
-    "songs_in_survey": 37,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "51217f5b45d26e486749753aa515864c": {
-    "read": "sof/sof-03.spc $110B, sti/sti-01.spc $110B",
-    "songs_in_survey": 30,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "516e1cdb7c357b096e56fb3547a72478": {
-    "read": "krmt/krmt-10.spc $052F, esprk/esprk-03.spc $052F",
-    "songs_in_survey": 132,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "51d9d0c19dd488c0ca5e3ebd36441fc8": {
-    "read": "sw/sw-01.spc $04E6",
-    "songs_in_survey": 23,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "521602f574e0d97b3074ffb173533048": {
-    "read": "peye/peye-s01.spc $066E, kno/kno-09.spc $066E",
-    "songs_in_survey": 30,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "52a30fb56b57fd0172be32fe5675191b": {
-    "read": "bbg/bbg-s01.spc $0D3E",
-    "songs_in_survey": 20,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "53028e49ec43468e6eadba0f7d52ac6c": {
-    "read": "wh2/wh2-25.spc $0508",
-    "songs_in_survey": 41,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "5363db88dcdadccfcb7383659642b08f": {
-    "read": "sbowl/sbowl-07.spc $06A4, stg/stg-01.spc $0424",
-    "songs_in_survey": 20,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "5677bfb294bb00008487e1d377c917eb": {
-    "read": "sots/sots-18.spc $0920, torsh/torsh-02.spc $091C",
-    "songs_in_survey": 184,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "55e4b674c3c46b5e45da1f367873c309": {
+    "read": "$0B0B (zamn-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
   "56a0fba19d8763bd1dfae146d8a31164": {
-    "read": "rr4w/rr4w-02.spc $04E7, cmf/cmf-03.spc $04E7",
-    "songs_in_survey": 20,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+    "read": "$04E7 (cmf-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "56d3b8813d1d49446631bc0c29562924": {
-    "read": "sf1h/sf1h-02.spc $0873",
-    "songs_in_survey": 26,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "59350fe97a1429345dc4a19fcf76b67f": {
+    "read": "$0467 (sf2-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "5759dabaa34260f50d3dee78325665bd": {
-    "read": "lem/lem-23.spc $08B7",
-    "songs_in_survey": 30,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "59755410ac19e1d551c340b0921aec73": {
-    "read": "fmw/fmw-04.spc $0A9C",
-    "songs_in_survey": 25,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "5ac91802a80d7da11b7982f6c152a29a": {
-    "read": "pynps/pynps-02.spc $0B40",
-    "songs_in_survey": 21,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "5acd808442b1b434a1f60caebff90c52": {
-    "read": "s8h/s8h-01.spc $09D8, twa/twa-01.spc $09CF",
-    "songs_in_survey": 36,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "5b8a009cd96d91e825730a064a389c09": {
-    "read": "dbhd/dbhd-01.spc $16AA",
-    "songs_in_survey": 20,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "5c3aa2842ccda866e55cfef34246caef": {
-    "read": "bdash/bdash-b04.spc $0579, cheap/cheap-01.spc $0579, colu/colu-s02.spc $0579, drm/drm-01.spc $0579, gek/gek-01.spc $0579, gpgg7/gpgg7-01.spc $0579",
-    "songs_in_survey": 148,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "5cb1b58f8fd316c2ffee5f639efc98eb": {
-    "read": "hgp/hgp-17.spc $0FBF",
-    "songs_in_survey": 27,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "5f1e91486aecdaa442215cc33650955e": {
-    "read": "ctp/ctp-s10.spc $0B48",
-    "songs_in_survey": 74,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "602b57d40cbf1a9980268114ada743f3": {
-    "read": "ftsd2/ftsd2-09.spc $170A",
-    "songs_in_survey": 25,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "639381f50f10678381c262770e0b02aa": {
-    "read": "dala/dala-01.spc $0D0D, jumpd/jumpd-01.spc $0D0D",
-    "songs_in_survey": 67,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "649f75b0df3662f4c7b506d3ddec8773": {
-    "read": "knm/knm-06.spc $0747, zna/zna-28.spc $0747",
-    "songs_in_survey": 54,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "6530dc2c1860a17145b05d5ecb00d323": {
-    "read": "uw/uw-06.spc $0909",
-    "songs_in_survey": 19,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "68fc834604652cc8b936c10a1eab61f7": {
-    "read": "tj/tj-01.spc $0546, hro/hro-01.spc $0546",
-    "songs_in_survey": 18,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "6a072694c4bc8a49e00f365b6e7c03bb": {
-    "read": "ultm/ultm-08.spc $0477",
-    "songs_in_survey": 21,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "6b384c1485da46f961613b4b2a9e94e0": {
-    "read": "ttsmf/ttsmf-08.spc $0855",
-    "songs_in_survey": 33,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "6c3352d0952b78ff7ae1a13075aa51de": {
-    "read": "xz/xz-11.spc $08DB, kbly/kbly-j12.spc $08DB, lag/lag-32.spc $08FD, frsa/frsa-10.spc $08DB, klown/klown-03.spc $08FD, phlnx/phlnx-10.spc $08DB",
-    "songs_in_survey": 229,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "6e745cfcacfdd91e909451ba1c80af1c": {
-    "read": "ffus/ffus-01.spc $08D2, rnk/rnk-07.spc $08D2, samu/samu-30.spc $08D2, shuso/shuso-05.spc $08D2, rnk2/rnk2-15b.spc $08D2",
-    "songs_in_survey": 147,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "6f4282ae576745df8fedfe6bfdf4f771": {
-    "read": "yaki/yaki-12.spc $0B3A, ccwwq/ccwwq-15.spc $0B3A",
-    "songs_in_survey": 78,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "6feb0fddcf063c2e4cf80190f5812f56": {
-    "read": "karo/karo-s03.spc $0552, smt2/smt2-s02.spc $0552",
-    "songs_in_survey": 370,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "702ab890802f639b3dd076afdf4112f9": {
-    "read": "alca/alca-s01.spc $08B6, kdc/kdc-07.spc $08B6",
-    "songs_in_survey": 62,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "5f0219490efb16e20e727e9e256b687e": {
+    "read": "$074D (tbnfz-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
   "7346e0dd720a3da15906f1610fbefa05": {
-    "read": "ct5/ct5-10.spc $19C4, ngt/ngt-320.spc $19C4",
-    "songs_in_survey": 137,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "7363f394923d30ad1783ff5ed7f5e851": {
-    "read": "son/son-117.spc $057B",
-    "songs_in_survey": 38,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "73d7de93415f379e78333066bf2869da": {
-    "read": "sf/sf-11.spc $04F2",
-    "songs_in_survey": 53,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "74eb4235b47a84c520205f363ea8ed67": {
-    "read": "us/us-17.spc $05A9, bbs/bbs-05.spc $05A9",
-    "songs_in_survey": 59,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+    "read": "$19C4 (ngt-001.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
   "763eb451f918897263eb23e884fa35cd": {
-    "read": "wom/wom-02.spc $0440, hyst/hyst-02.spc $0440",
-    "songs_in_survey": 3,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
+    "read": "$0440 (hyst-02.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "76a07438b0fc27e695411d4ea8032e89": {
-    "read": "corl/corl-05.spc $0863",
-    "songs_in_survey": 20,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "824e7190053bb704a49e843b4981efc5": {
+    "read": "$F671 (vill-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "772b4893f99eb9e7c83beedae05ef85b": {
-    "read": "burn/burn-b08.spc $0C90, aging/aging-01.spc $0C90",
-    "songs_in_survey": 15,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
+  "82e571292c87dd43882d7a52ce4b54e0": {
+    "read": "$0B0B (skjg-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "7852d7e4be346fbfc090108a63987e7c": {
-    "read": "tdsp/tdsp-17.spc $08C8",
-    "songs_in_survey": 25,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "78ceeb36ec8523d8116cf245b5e94f7d": {
-    "read": "pd/pd-01.spc $07BD, tit/tit-01.spc $078E",
-    "songs_in_survey": 79,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "7942d506580b1942a867c16016b43835": {
-    "read": "ubj3/ubj3-09a.spc $062F, ubj2/ubj2-12a.spc $062F",
-    "songs_in_survey": 35,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "7a2883b8e4120971de915f633f642968": {
-    "read": "msp/msp-207.spc $0859",
-    "songs_in_survey": 32,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "7a8ea6fab4ae7ae1ca2dbd148dc883b9": {
-    "read": "burai/burai-07.spc $0936, shgfk/shgfk-05.spc $0936",
-    "songs_in_survey": 38,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "7ba71f6226488db50a43cd0761daeadf": {
-    "read": "kmjdo/kmjdo-17.spc $0D0C",
-    "songs_in_survey": 20,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "7ffe0b610a9d7d20c81625177c2c4779": {
-    "read": "mode/mode-32.spc $043D",
-    "songs_in_survey": 35,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "80ead33fca1d9ca45013e156a4220529": {
-    "read": "ckc/ckc-02.spc $023A, xmas/xmas-07.spc $023A",
-    "songs_in_survey": 17,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "8210c5e5f22f9d1ed0e30a92ea428f59": {
-    "read": "hgp2/hgp2-05.spc $0FC5, sos/sos-10.spc $0FC5",
-    "songs_in_survey": 27,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "86fb6bcf905992363b80f05cbd761061": {
-    "read": "mjcwc/mjcwc-01.spc $02C4",
-    "songs_in_survey": 27,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "87942f9c7fb988f360e37fa492710392": {
-    "read": "f91/f91-20.spc $08EF, sdgb/sdgb-19.spc $08ED, 33esk/33esk-02.spc $08EF",
-    "songs_in_survey": 16,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "87df567c254680d0d88dd5e0304f5438": {
-    "read": "st3/st3-s02.spc $172F",
-    "songs_in_survey": 33,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "88bc106e0328c848a9595d59f5e28520": {
-    "read": "sumt/sumt-41.spc $090D",
-    "songs_in_survey": 64,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "8a38f582c78485d60e487f154b0492b1": {
-    "read": "sgo2/sgo2-01a.spc $089B",
-    "songs_in_survey": 37,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "8bab95e81ce3c15cf7638170d0dd17ed": {
-    "read": "adf/adf-13.spc $0928",
-    "songs_in_survey": 23,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "8c66f316ffb3e50370173c003bcefdf4": {
-    "read": "znpw/znpw-05.spc $04EE, znpwd/znpwd-06.spc $04F0",
-    "songs_in_survey": 199,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "8d6f587015065bfbe5bc024cdb13103a": {
-    "read": "sad2/sad2-01.spc $08D4, bbb/bbb-12.spc $08D4",
-    "songs_in_survey": 82,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "8e89c566e141c6359ad8b9c6188549e8": {
-    "read": "smeb/smeb-04.spc $0676",
-    "songs_in_survey": 56,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "90c55f2990c30ab34edb113d4c7a06b3": {
-    "read": "rmcg/rmcg-01.spc $0855",
-    "songs_in_survey": 21,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "91d94b054e00a0d902537b082cf8adac": {
-    "read": "pacm2/pacm2-25.spc $0998",
-    "songs_in_survey": 72,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "93741a41c229486ccfb421659f26afa7": {
-    "read": "earl/earl-28.spc $F8E2, blcb/blcb-01.spc $F894",
-    "songs_in_survey": 51,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "9439848e4cef1358aef6a4a107142740": {
-    "read": "vsc/vsc-09.spc $0747, sdub/sdub-01.spc $0747",
-    "songs_in_survey": 56,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "9588860b2f09ed1266d2d811fa01ff7a": {
-    "read": "sdo/sdo-b02.spc $0898, dboys/dboys-15.spc $0898",
-    "songs_in_survey": 64,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "95d75598edaf62a5552abf0bb9edb2da": {
-    "read": "gb5/gb5-03.spc $0F7C",
-    "songs_in_survey": 25,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "96339107538592504fb752e1524fa7d3": {
-    "read": "dark/dark-b06.spc $1C8A",
-    "songs_in_survey": 35,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "96bf0d3cf10b966a782e8d65dbe5bce7": {
-    "read": "ck/ck-09.spc $1270",
-    "songs_in_survey": 23,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "851c62118e86c78448dd442cec990477": {
+    "read": "$0442 (wom-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
   "97697b4d5772f3c93fe1c61367e2adc3": {
-    "read": "sfs94/sfs94-34.spc $11F0, fir/fir-07.spc $11F0",
-    "songs_in_survey": 169,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+    "read": "$11F0 (tybo-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "98d7dc07ce2d70d798b45c8054e77812": {
-    "read": "nawo/nawo-09.spc $094B",
-    "songs_in_survey": 21,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "97d0898e4b5c3115b62a7080bc081bdf": {
+    "read": "$0BFB (ppl-01a.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "9989a3f2e8043ceb9e8fa7736cee14e4": {
-    "read": "btbz/btbz-02.spc $0CEA, sduns/sduns-01.spc $0CEA",
-    "songs_in_survey": 63,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "9807df4f54b146e0426356f87ff049fd": {
+    "read": "$084B (rk-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "9cab443c60276d2b9e7d4cd349b44698": {
-    "read": "voh/voh-26.spc $099E, nspk/nspk-04.spc $0960, kmsp/kmsp-03.spc $0960",
-    "songs_in_survey": 104,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
+  "9b6f4d37e6d557996ce83c627a60ea8c": {
+    "read": "$08F0 (yqgg-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "9cc4bb1caecb09e557c5418688392bad": {
-    "read": "hook/Hook-15.spc $0FC9",
-    "songs_in_survey": 20,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "9d1d1649bf88a02d7ede8e2af80f5ee1": {
-    "read": "gkd/gkd-16.spc $FE94",
-    "songs_in_survey": 20,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "9ff25633bf522f43dc57bc51bb6314f8": {
-    "read": "woar/woar-18.spc $37CD",
-    "songs_in_survey": 21,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "a10fd0e3c1d94cccda9408185a54fbe6": {
-    "read": "dance/dance-14.spc $022E, brawl/brawl-01.spc $022E",
-    "songs_in_survey": 55,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "a1e2cf30125c3cf23fc8ba902ef861fb": {
-    "read": "kss/kss-10.spc $07B0",
-    "songs_in_survey": 70,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "a21b28d2eb9190f63b9869db1d7458b6": {
-    "read": "lifa/lifa-02.spc $06A2",
-    "songs_in_survey": 23,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "a2789b5788a65abc07454ae3067b132e": {
-    "read": "ftr/ftr-02.spc $08D6, jst/jst-b01.spc $08D6, nhic/nhic-01.spc $08D6, tg3/tg3-01.spc $08D6",
-    "songs_in_survey": 18,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "a2a18dd96010a310385e706728216111": {
-    "read": "dkc/dkc-01.spc $05FE",
-    "songs_in_survey": 29,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "a4057776d354828358732707ca75d1dc": {
-    "read": "tbat/tbat-04.spc $085F, bkdc/bkdc-01.spc $085F",
-    "songs_in_survey": 34,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "a408ec919356977fa397ae479564abcd": {
-    "read": "kkk/kkk-02.spc $07B0",
-    "songs_in_survey": 47,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "a2576c8bf7b60bcdf7fcce5d8b91f863": {
+    "read": "$060D (ss6-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
   "a5a71345624516a456cf4085186a8a02": {
-    "read": "ffi/ffi-s01.spc $03C8",
-    "songs_in_survey": 28,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+    "read": "$03C8 (ffi-s01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "a6af519c793b454e8f3c8091486fd845": {
-    "read": "4ns/4ns-11.spc $0E74, chinh/chinh-12.spc $0E74, dunq/dunq-01.spc $0E74, ny/ny-01.spc $0E74, ulmst/ulmst-01.spc $0E74",
-    "songs_in_survey": 86,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
+  "abecfaae73bd824c7d58c40b0d6f3b9d": {
+    "read": "$0584 (jlpg2-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "a8b78fde2ffb949a8418a04a5a1b5a8e": {
-    "read": "actr/actr-13.spc $04BA, sb/sb-07.spc $04BA",
-    "songs_in_survey": 39,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "acfd2a8b47cb53325e99db8a5051eabf": {
+    "read": "$0685 (dkq-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "a903b484d30c8733ae4895a38120a914": {
-    "read": "lmas/lmas-16.spc $163D, enf/enf-13.spc $163D",
-    "songs_in_survey": 74,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "b4c83b0c81d2868e28c1882282b87104": {
+    "read": "$0936 (npmp-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "a92e8e1036ab0a7bee787f8fd2a54add": {
-    "read": "hti/hti-02.spc $10B4, km/km-01.spc $1096",
-    "songs_in_survey": 38,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "bb00a14131ca50cce12d3dfe7ce02a94": {
+    "read": "$077C (ffi3-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "aba4eebca2ccc7cc32703ccd264500e6": {
-    "read": "lft/lft-22.spc $08E3, bdodg/bdodg-b03.spc $08E3, ffu/ffu-08.spc $08E3, mtma/mtma-16.spc $08E3, whrl/whrl-11.spc $08E3, 33esk/33esk-b05.spc $08E3",
-    "songs_in_survey": 248,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
+  "bf092bf02cec4a3fd6cca880355685f4": {
+    "read": "$0438 (dlp-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "ad67f31c9f55264c4e08c486d9d096cb": {
-    "read": "shg2/shg2-10.spc $1080",
-    "songs_in_survey": 35,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "c099c8511fab7c48a5343d161b0f1e00": {
+    "read": "$F676 (mazz-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "aed77b295386a218dbb2f1a499a4f895": {
-    "read": "wt/wt-b02.spc $08E7",
-    "songs_in_survey": 26,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "af04d28030487f6a67ebdf3dc05bd1bd": {
-    "read": "drf/drf-s01.spc $0F2F, drla/drla-07.spc $0F38",
-    "songs_in_survey": 16,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "af2c1804c8d8646930bb86bf1c3038ea": {
-    "read": "SFX/SFX-10.spc $0A02, VFX/VFX-01.spc $0A02, bsmr/bsmr-01a.spc $0A02, bssm/bssm-00.spc $0A02",
-    "songs_in_survey": 204,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "afa4878605393545d6b4b71fb43caceb": {
-    "read": "sgh/sgh-15.spc $05F7, alod2/alod2-04.spc $0963",
-    "songs_in_survey": 146,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "b1f9b2711ed2f1b6b321d1d0559127d2": {
-    "read": "hfo/hfo-09.spc $0D3D, kesp2/kesp2-01.spc $0D1E, lvqst/lvqst-10.spc $0D1E, gw/gw-01.spc $0D3D, ywd/ywd-06.spc $0D24",
-    "songs_in_survey": 102,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "b481190a7f9a64012f1b7381048ac835": {
-    "read": "jp2/jp2-v01.spc $19F0, wawo/wawo-02.spc $19F3",
-    "songs_in_survey": 81,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "b50f8e443333a5eac7d42be86f2c989e": {
-    "read": "bnkr/bnkr-01.spc $0AA4, crs/crs-01.spc $0A44",
-    "songs_in_survey": 227,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "b7090f8bab8c52e2ae7805bc06411743": {
-    "read": "sp/sp-03.spc $0243, kctgg/kctgg-21.spc $0243",
-    "songs_in_survey": 118,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "b7d45960470907fa28a4876cb7dfd726": {
-    "read": "sbl3/sbl3-s01.spc $1691",
-    "songs_in_survey": 37,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "b91e5a851aacb037554aeeb36c0d6cdb": {
-    "read": "bof2/bof2-b01.spc $046A, mm7/mm7-b05.spc $046A",
-    "songs_in_survey": 124,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "ba94d02b2f51ec88dd6c0ddc8233a754": {
-    "read": "$13C2 opcode F8 reads $F4 (ff4-01.spc)",
-    "verified": "Mesen: DSP exchange echo and IPL switch"
-  },
-  "bc258f4ef7932c8dd7788d0913da68bb": {
-    "read": "dq5/dq5-s01.spc $0F6E",
-    "songs_in_survey": 50,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "c06d926ef6122f786edb5a76ccd08c27": {
-    "read": "okutg/okutg-03.spc $077C, bkz/bkz-04.spc $077C",
-    "songs_in_survey": 33,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "c077f3cddc56c2f93ae56e403393f10c": {
-    "read": "dm/dm-01.spc $1731, sana2/sana2-01.spc $1702, skab/skab-01.spc $172E",
-    "songs_in_survey": 56,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "c2b1e1ab150113a39b9cdc5de0c461d6": {
-    "read": "dmkd/dmkd-05.spc $0972, fsr/fsr-211.spc $0972",
-    "songs_in_survey": 35,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "c2b5aa820c2bd1b560178e15144b7736": {
-    "read": "sfg/sfg-09.spc $19BD",
-    "songs_in_survey": 20,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "c35ef57eeafd553f2946eabf0a18e9c9": {
-    "read": "dbzb2/dbzb2-v01.spc $1794, sbl2/sbl2-v01.spc $1794",
-    "songs_in_survey": 48,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "c419b25d5ffa6f619662c7c138b652f4": {
-    "read": "evo/evo-20.spc $0892",
-    "songs_in_survey": 41,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "c3d26d1b8015cba07df0eabe4ac9c9d3": {
+    "read": "$053B (rr4w-v10.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
   "c43f26c31957c4987eced9148c2f9cfa": {
-    "read": "spaf/spaf-10.spc $0971, yc/yc-16.spc $0975",
-    "songs_in_survey": 323,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "c6e9335c125e3c351457b6119b2b4d3a": {
-    "read": "ct3/ct3-07.spc $0945",
-    "songs_in_survey": 32,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "c8e6c0a79b198896aef5c32d89c62402": {
-    "read": "slap/slap-01.spc $08EE, scp/scp-01.spc $0939",
-    "songs_in_survey": 11,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "ca0b979fafb9b99b6df5f0b2d52e3090": {
-    "read": "gbg2/gbg2-28.spc $0859, sno/sno-12.spc $0859, hmat/hmat-05.spc $0859, hu/hu-04b.spc $0859, ss2/ss2-s02.spc $0859, sbf2/sbf2-01.spc $0859",
-    "songs_in_survey": 291,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "ca3d7f6218df9c99de92bcf2ca11e63b": {
-    "read": "axe/axe-05.spc $1892, br/br-23.spc $1A00",
-    "songs_in_survey": 158,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "cbe9c8b27e06afddd08a7bed6f813b5d": {
-    "read": "dtw/dtw-44.spc $0F8F",
-    "songs_in_survey": 55,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "cc41dd3aae9d0669d6768287697550ad": {
-    "read": "yc/yc-01a.spc $0342, pipe/pipe-01.spc $0342, st2/st2-01a.spc $0342",
-    "songs_in_survey": 4,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "cfd0eaf1a6f8b36d5683dbf55fea8c39": {
-    "read": "emd/emd-01.spc $FBCD",
-    "songs_in_survey": 56,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "d15fac67641a9a9de54f73a840a588d8": {
-    "read": "anigb/anigb-06.spc $051D, pnyd/pnyd-01.spc $051D",
-    "songs_in_survey": 158,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "d49be724fbfee6d07de518b2578be1f1": {
-    "read": "ta/ta-02b.spc $11BB",
-    "songs_in_survey": 48,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "d4a363981a4eece18fe83885d87a6f63": {
-    "read": "sc/sc-05.spc $08EA",
-    "songs_in_survey": 22,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "d55f248d56717a385981589990b5b9ab": {
-    "read": "sdg2/sdg2-03.spc $16BB",
-    "songs_in_survey": 25,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "d632f588d611d39bc61440df7e41fbeb": {
-    "read": "t2jd/t2jd-01.spc $4346, lah/lah-07.spc $432D",
-    "songs_in_survey": 13,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "d6ead60cab5610c579d1315e04506ecf": {
-    "read": "tnd/tnd-16.spc $0FA0",
-    "songs_in_survey": 28,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "d78ae6686d2500b1f6e364307715ae71": {
-    "read": "jbrr/jbrr-08.spc $0940, sbl/sbl-01.spc $0940",
-    "songs_in_survey": 60,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "d8336dc8a495b2744b169fe81cbf5924": {
-    "read": "nac2/nac2-04.spc $08F4, zkss2/zkss2-03.spc $08F4",
-    "songs_in_survey": 31,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "d934faa18c10f5f1395711597d8d2121": {
-    "read": "ys3/ys3-02.spc $089A",
-    "songs_in_survey": 35,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "da61a3a302132abd63cf4bed659c7928": {
-    "read": "ari3/ari3-01.spc $0A12, asr/asr-b01.spc $0A06, sssm/sssm-b01.spc $0A06, brace/brace-01.spc $0A12, gga2/gga2-03.spc $0A0C, gga3/gga3-01.spc $0A0C",
-    "songs_in_survey": 163,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "da94a149b1bd26a832fc2726cefac660": {
-    "read": "dezae/dezae-01.spc $02EA",
-    "songs_in_survey": 40,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "dc0f287d2f1fc87aff3c89ca7e007c86": {
-    "read": "fm/fm-12.spc $0B0B",
-    "songs_in_survey": 43,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "ddbc5f2debd5ede7bf0f635409a0d3d8": {
-    "read": "gk2/gk2-05.spc $0532, oeptv/oeptv-04.spc $0532",
-    "songs_in_survey": 47,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "de65387c7c62abf12e61d53a98dc1aff": {
-    "read": "kotr/kotr-09.spc $0577",
-    "songs_in_survey": 29,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "defffffb569949efa5655f31c69ecffd": {
-    "read": "aqua/aqua-02.spc $104A, sens/sens-01.spc $104A",
-    "songs_in_survey": 9,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "df0a2b7d562084a7a63c375a6f11aaf4": {
-    "read": "sft/sft-v22.spc $0982, sbup/sbup-12.spc $0958, sufa2/sufa2-13.spc $0982, yyh/yyh-04.spc $0982, sufa/sufa-09.spc $0958, mema/mema-08.spc $0982",
-    "songs_in_survey": 216,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "e05775703482ae92f87348657cfdcc0d": {
-    "read": "dq6/dq6-30n.spc $192F, dq3/dq3-s01.spc $1970",
-    "songs_in_survey": 99,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "e088b15c02e1cb0955683dbea23af518": {
-    "read": "skab3/skab3-b01.spc $06C8",
-    "songs_in_survey": 24,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "e147e451002b721055d0679dd635ca8d": {
-    "read": "etc/etc-v-02.spc $0465, nutz/nutz-01.spc $0465",
-    "songs_in_survey": 30,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+    "read": "$0972 (sgoal-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
   "e15b79a66a094ff66de543b9c6ffef00": {
-    "read": "ki/ki-01.spc $0693",
-    "songs_in_survey": 42,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+    "read": "$0693 (ki-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "e429c7d7ce991286ecf5131130814090": {
-    "read": "hk5/hk5-v01.spc $08D4, ln/ln-s11.spc $08D4, idea/idea-14.spc $08D4, hk7/hk7-07.spc $08D4, mkmk/mkmk-10.spc $08D4, mkh/mkh-13.spc $08D4",
-    "songs_in_survey": 313,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
+  "e2af359be298c31dc70b0256b7d23fe9": {
+    "read": "$08B3 (burn-b03.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
   "e4f990e6cd019a4c65f5ad7859dfeebb": {
-    "read": "mwk/mwk-02.spc $0708",
-    "songs_in_survey": 69,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "e5309c0baac2386b697a6c74cbaaebf1": {
-    "read": "ytak/ytak-08.spc $0859",
-    "songs_in_survey": 46,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "e5e8a9bcf973111722c0bc25cf4ac059": {
-    "read": "unt/unt-08.spc $041E, dtm/dtm-03.spc $041E",
-    "songs_in_survey": 23,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "e5f4143dc5fdc92a0323705e005ef04c": {
-    "read": "hb/hb-117.spc $0900",
-    "songs_in_survey": 21,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "e6c2232893b80607abe15ca4f14a74fd": {
-    "read": "mq2/mq2-19b.spc $046A",
-    "songs_in_survey": 28,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "e89347639ac0dbee8fbe16153daf1eb4": {
-    "read": "kdl3/kdl3-33.spc $07B0",
-    "songs_in_survey": 52,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "e893a4352ad2a1ebf510fe2f98dd4fff": {
-    "read": "agogo/agogo-01.spc $0B3A, ccwwq/ccwwq-01.spc $0B54",
-    "songs_in_survey": 75,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+    "read": "$0708 (mwk-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
   "e9ce087b7d766e2e208f3a4c73af7cc7": {
-    "read": "ctow/ctow-14.spc $129D, sfs96/sfs96-03.spc $129D",
-    "songs_in_survey": 124,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+    "read": "$129D (sfs96-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "ea8f250ba89dae535e1067e654b7af7d": {
-    "read": "he3/he3-17.spc $127B, cngc/cngc-14.spc $12E2",
-    "songs_in_survey": 60,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "f1124466c115a228302011306158606a": {
+    "read": "$0584 (jlpg3-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "eac0f60e75dd316a32a4dea1d293c959": {
-    "read": "stc/stc-03.spc $075A, jkyo/jkyo-07.spc $075A",
-    "songs_in_survey": 98,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "f18bd3b2521dab04f6aed3d5b412b7b6": {
+    "read": "$F673 (jojo-01.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   },
-  "eb3eb2b0c2f2bfb1d565cae433f1fb56": {
-    "read": "pmk/pmk-14.spc $04AD, bio/bio-201.spc $04AD",
-    "songs_in_survey": 53,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "eb528c2dcc49da6500f88d6e971c86a8": {
-    "read": "aryol/aryol-04.spc $0957, zzc/zzc-29.spc $0957",
-    "songs_in_survey": 89,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "ecab956d4d1c4fc539cf4fcefc7d4611": {
-    "read": "joho/joho-s10.spc $090A",
-    "songs_in_survey": 23,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "ee19c05d1ea8299f424efb1fe202059c": {
-    "read": "f1gp2/f1gp2-09.spc $0FC2, sfs2/sfs2-18.spc $0FC2",
-    "songs_in_survey": 52,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "ef5e9023eb9053a98141a8613b875bd9": {
-    "read": "ged/ged-03.spc $08E1, snbt/snbt-09.spc $08E4, ck/ck-08.spc $08E4",
-    "songs_in_survey": 9,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "f2a78d8d7a239caa3b439c8e7489ec41": {
-    "read": "mrdo/mrdo-01.spc $0859",
-    "songs_in_survey": 28,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "f371a4dacc806df72dbd300452273ab4": {
-    "read": "$0D5F opcode E5 reads $F4 (7sg-01.spc)",
-    "verified": "Mesen: DSP exchange echo and IPL switch"
-  },
-  "f49adadb6e3860ca579eaa7a2f5066f1": {
-    "read": "acc/acc-20.spc $08FF",
-    "songs_in_survey": 25,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "f4ca13b0fe13936f27ede5faa7d8b121": {
-    "read": "bsz/bsz-05.spc $0571",
-    "songs_in_survey": 26,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "f5157bf6ea02f107e48074d60db28fd1": {
-    "read": "snb/snb-38.spc $061E, sdhk/sdhk-06.spc $061E",
-    "songs_in_survey": 163,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "f59ba7adc834a614b1e7ad5f080732bb": {
-    "read": "othw/othw-07.spc $090D",
-    "songs_in_survey": 27,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "f87ddf8285fa6dc9ac4d0c502db2cfcf": {
-    "read": "amnf/amnf-v11.spc $1441",
-    "songs_in_survey": 23,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "f95af0b3040895773a5479bea34f2bd9": {
-    "read": "doh/doh-04.spc $08EB, gadg/gadg-05.spc $08EB",
-    "songs_in_survey": 27,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "f97d4603ce2297f35edf6ab17d3e27e7": {
-    "read": "apple/apple-01.spc $0898",
-    "songs_in_survey": 23,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "fa897de54596a4095892ee63fc813c01": {
-    "read": "ko3/ko3-s01.spc $06A5, sloop/sloop-01.spc $06A5, wtoz/wtoz-03.spc $06A5, is2/is2-s05.spc $06A5, mlm/mlm-01.spc $06AB, vt/vt-b01.spc $06A5",
-    "songs_in_survey": 172,
-    "verified": "Mesen: DSP exchange echo and IPL switch on the songs Mesen could load"
-  },
-  "fb44ac68d9373709932895267d2bed0b": {
-    "read": "jm2/jm2-20.spc $14A9",
-    "songs_in_survey": 33,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "fbd192f70b33432198da6690567f0e75": {
-    "read": "rtk2/rtk2-10.spc $0909, nbb/nbb-19.spc $0909",
-    "songs_in_survey": 98,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "fe2ff76475972c4d5161fc70bcf08bf1": {
-    "read": "$0B96 opcode F8 reads $F4 (ct-101.spc)",
-    "verified": "Mesen: DSP exchange echo and IPL switch"
-  },
-  "feedbfedee4c627bc080247ac9742bd6": {
-    "read": "mmx/mmx-01.spc $046A",
-    "songs_in_survey": 35,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
-  },
-  "ff760452368c474f1cc7eca77086a34a": {
-    "read": "pga96/pga96-s02.spc $05F1, pgae/pgae-s02.spc $05F1",
-    "songs_in_survey": 178,
-    "verified": "Mesen: DSP exchange echo and IPL switch on each listed song"
+  "f34aa0b907f8bf943fea279afd12e08b": {
+    "read": "$05F2 (smas-001.spc)",
+    "verified": "accurate emulator: 40 DSP exchanges echoed, IPL handshake, control registers unchanged over 60 s"
   }
 }
